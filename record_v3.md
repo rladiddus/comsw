@@ -300,3 +300,4 @@
 - 2026-11-26 assets/js/subject-popup.js(ComswSubjectPopup.open/resolve/subjectsOf, sp- 접두 CSS·DOM), roadmap(.html/_tablet) openSubjectCurriculum. 테스트 tools/test/subject-popup.test.mjs.
 - 2026-11-27 메뉴 H열 순서: String(v).trim()==="" ? 999 : Number(v)||0. footer-menu list에 right(G열) 정렬 키, index_tablet onMenuLoaded도 같은 정렬.
 - 2026-11-27 옵저버: data.mjs setReadOnly/isReadOnly/READ_ONLY/HIDDEN, call()은 READ_RPCS(comsw_ai_budget·comsw_chat_budget·comsw_v4_unpublished)만, upload·ai·savePrompt·saveTeacherDraft guard, upsertDraft/dropDraft 막음, profileDrafts []. menus/main/app에 observer, changes 보기 전용 바. DB: observer_read select 정책(공개·운영 표 27개 + site_settings는 ai_prompt_% 뺌), comsw_ai_budget·comsw_chat_budget observer 허용. 테스트 tools/test/observer-role.test.mjs. comswRoleFor: users.observer === true면 승인 없이 observer(맨 앞에서 판정).
+- 2026-11-30 admin/·admin-v2/·admin-v3/ index.html 머리에 meta refresh + location.replace("../admin-v4/"). 되살리려면 그 세 줄만 지우면 됨.

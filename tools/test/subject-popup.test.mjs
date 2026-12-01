@@ -55,7 +55,7 @@ for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
     assert.match(html, /<script src="\.\/assets\/js\/subject-popup\.js\?v=\d+"><\/script>/);
     assert.match(html, /openSubjectCurriculum\(dept\.deptName, dept\.engName \|\| '', dept\.subjects\.map\(function\(x\) \{ return x\.name; \}\), s\)/);
     assert.match(html, /box\.addEventListener\('click', openThis\);/);
-    assert.match(html, /subject-popup\.js\?v=3/);
+    assert.match(html, /subject-popup\.js\?v=4/);
   });
 }
 

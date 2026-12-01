@@ -58,6 +58,9 @@
     + '.sp-lb-media{width:70vh;height:70vh;max-width:45vw;background:#2a2a2a;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 20px 60px rgba(0,0,0,.5)}'
     + '.sp-lb-media img{width:100%;height:100%;object-fit:cover}'
     + '.sp-lb-media iframe{width:100%;height:100%;border:none}'
+    // 이미지는 정사각형 상자로 자르지 않고 원본 비율 그대로(2026-12-01)
+    + '.sp-lb-media.is-img{width:auto;height:auto;max-width:45vw;max-height:80vh;background:none}'
+    + '.sp-lb-media.is-img img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain}'
     + '.sp-lb-media .no-img{color:#aaa;font-size:18px}'
     + '.sp-lb-text{width:min(35vw,560px);flex-shrink:0;color:#fff}'
     + '.sp-lb-title{display:flex;align-items:baseline;gap:20px;font-size:36px;font-weight:700;letter-spacing:-.02em;margin-bottom:24px;padding-bottom:24px;border-bottom:3px solid #ff512f}'
@@ -273,6 +276,7 @@
     lbIndex = i;
     var it = weeks[i], url = it.week.img, yt = youtubeId(url);
     lbMedia.innerHTML = '';
+    lbMedia.classList.toggle('is-img', !yt && !!url);
     if (yt) {
       var f = document.createElement('iframe');
       f.src = 'https://www.youtube.com/embed/' + yt + '?autoplay=1&mute=1&loop=1&playlist=' + yt + '&controls=1&playsinline=1&rel=0&modestbranding=1';
@@ -283,7 +287,7 @@
       var img = document.createElement('img');
       img.src = url;
       img.alt = '';
-      img.onerror = function() { lbMedia.innerHTML = '<span class="no-img">참고 이미지 없음</span>'; };
+      img.onerror = function() { lbMedia.classList.remove('is-img'); lbMedia.innerHTML = '<span class="no-img">참고 이미지 없음</span>'; };
       lbMedia.appendChild(img);
     } else {
       lbMedia.innerHTML = '<span class="no-img">참고 이미지 없음</span>';

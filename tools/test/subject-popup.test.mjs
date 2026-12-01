@@ -38,6 +38,7 @@ test("팝업: 과목마다 슬라이드(4단계 넘으면 3개씩), 이미지를
   const many = [1, 2, 3, 4, 5].map((n) => row("아트웍", "AI웹툰1", `${n}단계`, `내용${n}`, `https://img/${n}.png`));
   window.ComswSubjectPopup.open({ deptName: "아트웍학과", engName: "ART WORK", label: "AI웹툰 1~6", rows: [...many, row("아트웍", "AI웹툰2", "1단계", "콘티")] });
   const doc = window.document;
+  assert.match(doc.head.textContent, /sp-lb-media\.is-img\{[^}]*overflow:visible/, "확대된 이미지를 원래 이미지 영역에서 자르지 않음");
   assert.equal(doc.querySelectorAll(".sp-slide").length, 3, "AI웹툰1 5단계 → 2장, AI웹툰2 → 1장");
   assert.deepEqual([...doc.querySelectorAll(".sp-badge")].map((b) => b.textContent), ["1 / 2", "2 / 2"]);
   doc.querySelectorAll(".sp-img")[4].click();
@@ -77,7 +78,7 @@ for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
     assert.match(html, /<script src="\.\/assets\/js\/subject-popup\.js\?v=\d+"><\/script>/);
     assert.match(html, /openSubjectCurriculum\(dept\.deptName, dept\.engName \|\| '', dept\.subjects\.map\(function\(x\) \{ return x\.name; \}\), s\)/);
     assert.match(html, /box\.addEventListener\('click', openThis\);/);
-    assert.match(html, /subject-popup\.js\?v=6/);
+    assert.match(html, /subject-popup\.js\?v=7/);
   });
 }
 

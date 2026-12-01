@@ -59,9 +59,9 @@
     + '.sp-lb-media img{width:100%;height:100%;object-fit:cover}'
     + '.sp-lb-media iframe{width:100%;height:100%;border:none}'
     // 이미지는 정사각형 상자로 자르지 않고 원본 비율 그대로(2026-12-01)
-    + '.sp-lb-media.is-img{width:auto;height:auto;max-width:45vw;max-height:80vh;background:none}'
-    + '.sp-lb-media.is-img{position:relative;touch-action:none}'
-    + '.sp-lb-media.is-img img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain;transform-origin:center;cursor:zoom-in;user-select:none;-webkit-user-drag:none;touch-action:none}'
+    + '.sp-lb-media.is-img{width:auto;height:auto;max-width:45vw;max-height:80vh;background:none;overflow:visible;box-shadow:none}'
+    + '.sp-lb-media.is-img{position:relative;z-index:4;touch-action:none}'
+    + '.sp-lb-media.is-img img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.5);transform-origin:center;cursor:zoom-in;user-select:none;-webkit-user-drag:none;touch-action:none}'
     + '.sp-lb-media.zoomed img{cursor:grab}.sp-lb-media.dragging img{cursor:grabbing}'
     + '.sp-zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:2}'
     + '.sp-zoom button{min-width:34px;height:34px;padding:0 10px;border:none;border-radius:17px;background:rgba(0,0,0,.6);color:#fff;font-size:16px;font-weight:700;cursor:pointer}'

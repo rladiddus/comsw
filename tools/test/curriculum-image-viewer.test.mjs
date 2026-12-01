@@ -9,7 +9,7 @@ const root = new URL('../../', import.meta.url);
 for (const page of ['Curriculum_full.html', 'Curriculum_full_tablet.html', 'Curriculum_onepage.html', 'Curriculum_onepage_tablet.html']) {
   test(`${page}: 원본 비율 이미지 뷰어를 불러온다`, () => {
     const html = readFileSync(new URL(page, root), 'utf8');
-    assert.match(html, /curriculum-image-viewer\.js\?v=1/);
+    assert.match(html, /curriculum-image-viewer\.js\?v=2/);
   });
 }
 
@@ -24,6 +24,7 @@ test('큰 이미지: 잘림 없이 표시하고 확대·이동·핀치·초기�
   assert.ok(wrapper.classList.contains('image-viewer'));
   assert.match(window.document.head.textContent, /object-fit:contain/);
   assert.match(window.document.head.textContent, /max-height:80vh/);
+  assert.match(window.document.head.textContent, /image-viewer\{[^}]*overflow:visible/);
 
   const pointer = (type, id, x, y) => {
     const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });

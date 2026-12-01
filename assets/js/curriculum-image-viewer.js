@@ -4,8 +4,8 @@
 
   var style = document.createElement('style');
   style.textContent =
-    '.lightbox-media-wrapper.image-viewer{width:auto;height:auto;max-width:45vw;max-height:80vh;aspect-ratio:auto;background:none;touch-action:none}' +
-    '.lightbox-media-wrapper.image-viewer img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain;transform-origin:center;user-select:none;-webkit-user-drag:none;touch-action:none;cursor:zoom-in}' +
+    '.lightbox-media-wrapper.image-viewer{width:auto;height:auto;max-width:45vw;max-height:80vh;aspect-ratio:auto;background:none;overflow:visible;box-shadow:none;z-index:4;touch-action:none}' +
+    '.lightbox-media-wrapper.image-viewer img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.5);transform-origin:center;user-select:none;-webkit-user-drag:none;touch-action:none;cursor:zoom-in}' +
     '.lightbox-media-wrapper.image-viewer.zoomed img{cursor:grab}' +
     '.lightbox-media-wrapper.image-viewer.dragging img{cursor:grabbing}' +
     '.curriculum-image-zoom{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;gap:6px}' +

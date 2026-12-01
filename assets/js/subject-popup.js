@@ -60,7 +60,7 @@
     + '.sp-lb-media iframe{width:100%;height:100%;border:none}'
     // 이미지는 정사각형 상자로 자르지 않고 원본 비율 그대로(2026-12-01)
     + '.sp-lb-media.is-img{width:auto;height:auto;max-width:45vw;max-height:80vh;background:none}'
-    + '.sp-lb-media.is-img{position:relative}'
+    + '.sp-lb-media.is-img{position:relative;touch-action:none}'
     + '.sp-lb-media.is-img img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain;transform-origin:center;cursor:zoom-in;user-select:none;-webkit-user-drag:none;touch-action:none}'
     + '.sp-lb-media.zoomed img{cursor:grab}.sp-lb-media.dragging img{cursor:grabbing}'
     + '.sp-zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:2}'
@@ -308,22 +308,45 @@
       zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, c[0], c[1]);
     }, { passive: false });
     img.addEventListener('dblclick', function(e) { if (zoom.z > 1) return resetZoom(); var c = center(e); zoomBy(2, c[0], c[1]); });
-    var drag = null;
-    img.addEventListener('pointerdown', function(e) {
-      if (zoom.z <= 1) return;
+    // 손가락·마우스 위치(pointerId별). 하나면 끌어 옮기기(확대했을 때만), 둘이면 벌리고 오므려 확대·축소(태블릿)
+    var pts = {}, drag = null, pinch = null;
+    var list = function() { return Object.keys(pts).map(function(k) { return pts[k]; }); };
+    var two = function() { var a = list(); return { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1, cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2 }; };
+    lbMedia.addEventListener('pointerdown', function(e) {
+      if (e.target.closest && e.target.closest('.sp-zoom')) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (lbMedia.setPointerCapture && e.pointerId != null) { try { lbMedia.setPointerCapture(e.pointerId); } catch (_) {} }
+      var n = list().length;
+      if (n === 2) { e.preventDefault(); drag = null; pinch = two(); return; }
+      if (n > 2 || zoom.z <= 1) return;
       e.preventDefault();
       drag = { sx: e.clientX - zoom.x, sy: e.clientY - zoom.y };
-      if (img.setPointerCapture) img.setPointerCapture(e.pointerId);
       lbMedia.classList.add('dragging');
     });
-    img.addEventListener('pointermove', function(e) {
+    lbMedia.addEventListener('pointermove', function(e) {
+      if (!pts[e.pointerId]) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (pinch && list().length === 2) {
+        var n = two(), c = center({ clientX: n.cx, clientY: n.cy });
+        zoomBy(n.d / pinch.d, c[0], c[1]);
+        if (zoom.z > 1) { zoom.x += n.cx - pinch.cx; zoom.y += n.cy - pinch.cy; applyZoom(); }
+        pinch = n;
+        return;
+      }
       if (!drag) return;
       zoom.x = e.clientX - drag.sx; zoom.y = e.clientY - drag.sy;
       applyZoom();
     });
-    var stop = function() { drag = null; lbMedia.classList.remove('dragging'); };
-    img.addEventListener('pointerup', stop);
-    img.addEventListener('pointercancel', stop);
+    var stop = function(e) {
+      delete pts[e.pointerId];
+      pinch = null;
+      // 두 손가락 중 하나만 떼면 남은 손가락으로 이어서 옮기기
+      var rest = list();
+      drag = rest.length === 1 && zoom.z > 1 ? { sx: rest[0].x - zoom.x, sy: rest[0].y - zoom.y } : null;
+      lbMedia.classList.toggle('dragging', !!drag);
+    };
+    lbMedia.addEventListener('pointerup', stop);
+    lbMedia.addEventListener('pointercancel', stop);
     var bar = document.createElement('div');
     bar.className = 'sp-zoom';
     [['−', '축소', function() { zoomBy(0.8); }], ['＋', '확대', function() { zoomBy(1.25); }], ['원래대로', '원래 크기로', resetZoom]].forEach(function(b) {

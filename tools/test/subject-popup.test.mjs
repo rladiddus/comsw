@@ -49,12 +49,18 @@ test("팝업: 과목마다 슬라이드(4단계 넘으면 3개씩), 이미지를
   media.dispatchEvent(new window.WheelEvent("wheel", { deltaY: -100, cancelable: true }));
   assert.match(img.style.transform, /scale\(1\.15\)/, "휠 위로 = 확대");
   assert.ok(media.classList.contains("zoomed"));
-  img.dispatchEvent(new window.MouseEvent("pointerdown", { clientX: 10, clientY: 10 }));
-  img.dispatchEvent(new window.MouseEvent("pointermove", { clientX: 40, clientY: 30 }));
-  img.dispatchEvent(new window.MouseEvent("pointerup"));
+  const ptr = (type, id, x, y) => { const ev = new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true }); Object.defineProperty(ev, "pointerId", { value: id }); img.dispatchEvent(ev); };
+  ptr("pointerdown", 1, 10, 10); ptr("pointermove", 1, 40, 30); ptr("pointerup", 1, 40, 30);
   assert.match(img.style.transform, /translate\(30px, ?20px\)/, "끌면 따라 옮겨짐");
   doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "0" }));
   assert.match(img.style.transform, /translate\(0px, ?0px\) scale\(1\)/, "0 = 원래 크기");
+  // 두 손가락: 사이가 100 → 200으로 벌어지면 2배, 다시 오므리면 원래 크기
+  ptr("pointerdown", 1, 0, 0); ptr("pointerdown", 2, 100, 0);
+  ptr("pointermove", 2, 200, 0);
+  assert.match(img.style.transform, /scale\(2\)/, "두 손가락 벌리기 = 확대");
+  ptr("pointermove", 2, 50, 0);
+  assert.match(img.style.transform, /translate\(0px, ?0px\) scale\(1\)/, "오므리면 원래 크기 아래로는 안 줄어듦");
+  ptr("pointerup", 2, 50, 0); ptr("pointerup", 1, 0, 0);
   [...media.querySelectorAll(".sp-zoom button")].find((x) => x.textContent === "＋").click();
   assert.match(img.style.transform, /scale\(1\.25\)/);
   doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft" }));
@@ -71,7 +77,7 @@ for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
     assert.match(html, /<script src="\.\/assets\/js\/subject-popup\.js\?v=\d+"><\/script>/);
     assert.match(html, /openSubjectCurriculum\(dept\.deptName, dept\.engName \|\| '', dept\.subjects\.map\(function\(x\) \{ return x\.name; \}\), s\)/);
     assert.match(html, /box\.addEventListener\('click', openThis\);/);
-    assert.match(html, /subject-popup\.js\?v=5/);
+    assert.match(html, /subject-popup\.js\?v=6/);
   });
 }
 

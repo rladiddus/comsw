@@ -1,6 +1,8 @@
 (function () {
   var wrapper = document.getElementById('lightbox-media-wrapper');
   if (!wrapper) return;
+  // 확대 버튼은 이미지 크기와 상관없이 화면 아래 가운데(하단 메뉴 바로 위)에 둔다 → 이미지 상자가 아니라 큰 보기 화면에 붙인다
+  var overlay = document.getElementById('lightbox-overlay') || wrapper.parentNode;
 
   var style = document.createElement('style');
   style.textContent =
@@ -8,7 +10,7 @@
     '.lightbox-media-wrapper.image-viewer img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.5);transform-origin:center;user-select:none;-webkit-user-drag:none;touch-action:none;cursor:zoom-in}' +
     '.lightbox-media-wrapper.image-viewer.zoomed img{cursor:grab}' +
     '.lightbox-media-wrapper.image-viewer.dragging img{cursor:grabbing}' +
-    '.curriculum-image-zoom{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;gap:6px}' +
+    '.curriculum-image-zoom{position:absolute;left:50%;bottom:calc(4vh + 64px);transform:translateX(-50%);z-index:5;display:flex;gap:6px}' +
     '.curriculum-image-zoom button{border:0;border-radius:5px;padding:7px 10px;background:rgba(25,25,25,.8);color:#fff;font:600 14px sans-serif;cursor:pointer}';
   document.head.appendChild(style);
 
@@ -41,7 +43,7 @@
   function sync() {
     var img = image();
     wrapper.classList.toggle('image-viewer', !!img);
-    wrapper.querySelectorAll('.curriculum-image-zoom').forEach(function (bar) { bar.remove(); });
+    overlay.querySelectorAll('.curriculum-image-zoom').forEach(function (bar) { bar.remove(); });
     reset();
     if (!img) return;
     img.draggable = false;
@@ -54,7 +56,7 @@
       button.addEventListener('click', function (event) { event.stopPropagation(); item[2](); });
       bar.appendChild(button);
     });
-    wrapper.appendChild(bar);
+    overlay.appendChild(bar);
   }
   new MutationObserver(function (records) {
     if (records.some(function (record) { return Array.from(record.addedNodes).concat(Array.from(record.removedNodes))
@@ -87,7 +89,8 @@
     if (pinch && pointers.size === 2) {
       var now = pair();
       zoom(now.distance / pinch.distance, now.x, now.y);
-      x += now.x - pinch.x; y += now.y - pinch.y; apply(); pinch = now;
+      if (scale > 1) { x += now.x - pinch.x; y += now.y - pinch.y; apply(); }
+      pinch = now;
     } else if (drag && pointers.size === 1) { x = event.clientX - drag.x; y = event.clientY - drag.y; apply(); }
   });
   function stop(event) {

@@ -63,7 +63,8 @@
     + '.sp-lb-media.is-img{position:relative;z-index:4;touch-action:none}'
     + '.sp-lb-media.is-img img{display:block;width:auto;height:auto;max-width:45vw;max-height:80vh;object-fit:contain;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.5);transform-origin:center;cursor:zoom-in;user-select:none;-webkit-user-drag:none;touch-action:none}'
     + '.sp-lb-media.zoomed img{cursor:grab}.sp-lb-media.dragging img{cursor:grabbing}'
-    + '.sp-zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:2}'
+    // 확대 버튼은 이미지 크기와 상관없이 화면 아래 가운데(하단 메뉴 바로 위)에 고정
+    + '.sp-zoom{position:absolute;left:50%;bottom:calc(4vh + 64px);transform:translateX(-50%);display:flex;gap:6px;z-index:1202}'
     + '.sp-zoom button{min-width:34px;height:34px;padding:0 10px;border:none;border-radius:17px;background:rgba(0,0,0,.6);color:#fff;font-size:16px;font-weight:700;cursor:pointer}'
     + '.sp-zoom button:hover{background:rgba(0,0,0,.8)}'
     + '.sp-lb-media .no-img{color:#aaa;font-size:18px}'
@@ -84,6 +85,15 @@
     });
   }
   function T(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  // 관리 화면에서 고른 썸네일 영역(주소 끝 '#crop=x,y,w,h', 원본 대비 0~1, 269×391 비율)만 카드에 보이게(media-crop.js와 같은 방식).
+  // 영역이 없는 예전 이미지는 카드에 전체를 보이고, 크게 보기는 언제나 원본.
+  function cropStyle(url) {
+    var m = String(url || '').match(/#crop=([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/);
+    if (!m) return '';
+    var x = +m[1], y = +m[2], w = +m[3], h = +m[4];
+    if (!(w > 0 && h > 0)) return '';
+    return ' style="position:absolute;max-width:none;object-fit:fill;width:' + (100 / w) + '%;height:' + (100 / h) + '%;left:' + (-100 * x / w) + '%;top:' + (-100 * y / h) + '%;transform-origin:' + ((x + w / 2) * 100) + '% ' + ((y + h / 2) * 100) + '%"';
+  }
   function drive(url) {
     return window.ComswSupabase && window.ComswSupabase.convertDriveUrl ? window.ComswSupabase.convertDriveUrl(url) : url;
   }
@@ -205,7 +215,7 @@
       + '<div class="sp-weeks' + (chunk.length === 3 ? ' cols-3' : '') + '">'
       + chunk.map(function(w, i) {
         var media = w.img
-          ? '<img src="' + esc(w.img) + '" alt="" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\';"><span class="sp-noimg" style="display:none">참고 이미지 없음</span>'
+          ? '<img src="' + esc(w.img) + '" alt=""' + cropStyle(w.img) + ' onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\';"><span class="sp-noimg" style="display:none">참고 이미지 없음</span>'
           : '<span class="sp-noimg">참고 이미지 없음</span>';
         return '<div class="sp-card"><div class="sp-img" data-i="' + (weekOffset + i) + '" role="button" tabindex="0" aria-label="' + esc(subject.name + ' ' + w.title + ' 크게 보기') + '">' + media + '</div>'
           + '<div class="sp-label">' + esc(w.title) + '</div><div class="sp-line"></div><div class="sp-text">' + esc(w.content) + '</div></div>';
@@ -355,7 +365,7 @@
       btn.addEventListener('click', function(e) { e.stopPropagation(); b[2](); });
       bar.appendChild(btn);
     });
-    lbMedia.appendChild(bar);
+    lightbox.appendChild(bar);
   }
   function showLightbox(i) {
     if (i < 0 || i >= weeks.length) return;
@@ -363,6 +373,7 @@
     var it = weeks[i], url = it.week.img, yt = youtubeId(url);
     lbMedia = freshMedia();
     zoom.img = null;
+    lightbox.querySelectorAll('.sp-zoom').forEach(function(b) { b.remove(); });
     lbMedia.classList.toggle('is-img', !yt && !!url);
     if (yt) {
       var f = document.createElement('iframe');
@@ -374,7 +385,7 @@
       var img = document.createElement('img');
       img.src = url;
       img.alt = '';
-      img.onerror = function() { zoom.img = null; lbMedia.classList.remove('is-img', 'zoomed'); lbMedia.innerHTML = '<span class="no-img">참고 이미지 없음</span>'; };
+      img.onerror = function() { zoom.img = null; lightbox.querySelectorAll('.sp-zoom').forEach(function(b) { b.remove(); }); lbMedia.classList.remove('is-img', 'zoomed'); lbMedia.innerHTML = '<span class="no-img">참고 이미지 없음</span>'; };
       lbMedia.appendChild(img);
       zoomable(img);
     } else {

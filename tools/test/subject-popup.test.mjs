@@ -62,7 +62,7 @@ test("팝업: 과목마다 슬라이드(4단계 넘으면 3개씩), 이미지를
   ptr("pointermove", 2, 50, 0);
   assert.match(img.style.transform, /translate\(0px, ?0px\) scale\(1\)/, "오므리면 원래 크기 아래로는 안 줄어듦");
   ptr("pointerup", 2, 50, 0); ptr("pointerup", 1, 0, 0);
-  [...media.querySelectorAll(".sp-zoom button")].find((x) => x.textContent === "＋").click();
+  [...doc.querySelectorAll("#sp-lightbox .sp-zoom button")].find((x) => x.textContent === "＋").click();
   assert.match(img.style.transform, /scale\(1\.25\)/);
   doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft" }));
   assert.match(doc.querySelector(".sp-lb-media img").style.transform, /scale\(1\)/, "다른 이미지로 가면 원래 크기");
@@ -72,13 +72,27 @@ test("팝업: 과목마다 슬라이드(4단계 넘으면 3개씩), 이미지를
   assert.ok(!doc.getElementById("sp-popup").classList.contains("visible"));
 });
 
+test("카드 이미지: 관리 화면에서 고른 영역('#crop=')만 보이고, 영역 없는 이미지는 전체, 크게 보기는 원본", () => {
+  window.ComswSubjectPopup.open({ deptName: "아트웍학과", label: "AI웹툰2", rows: [
+    row("아트웍", "AI웹툰2", "1단계", "콘티", "https://img/a.png#crop=0.25,0.1,0.5,0.4"), row("아트웍", "AI웹툰2", "2단계", "스케치", "https://img/b.png")] });
+  const doc = window.document;
+  const [a, b] = [...doc.querySelectorAll(".sp-slide.active .sp-img img")];
+  assert.equal(a.style.position, "absolute");
+  assert.deepEqual([a.style.width, a.style.height, a.style.left, a.style.top], ["200%", "250%", "-50%", "-25%"]);
+  assert.equal(b.getAttribute("style"), null, "영역 없으면 그대로(전체 보이기)");
+  a.parentElement.click();
+  assert.equal(doc.querySelector(".sp-lb-media img").getAttribute("style").includes("position"), false, "크게 보기는 원본");
+  doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+});
+
 for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
   test(`${page}: 과목 블록을 누르면 과목 팝업`, () => {
     const html = readFileSync(new URL(page, ROOT), "utf8");
     assert.match(html, /<script src="\.\/assets\/js\/subject-popup\.js\?v=\d+"><\/script>/);
     assert.match(html, /openSubjectCurriculum\(dept\.deptName, dept\.engName \|\| '', dept\.subjects\.map\(function\(x\) \{ return x\.name; \}\), s\)/);
     assert.match(html, /box\.addEventListener\('click', openThis\);/);
-    assert.match(html, /subject-popup\.js\?v=7/);
+    assert.match(html, /subject-popup\.js\?v=9/);
   });
 }
 

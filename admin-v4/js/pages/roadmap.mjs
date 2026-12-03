@@ -91,11 +91,15 @@ export async function render({ main }) {
       const stepOf = (id) => steps.find((s) => s.ids.includes(id));
       // 다른 학과 로드맵에 과목 묶음이 똑같은 단계가 있는 학과(타학과 동기화 후보)
       const setKey = (ids) => [...ids].sort().join(",");
-      const othersWith = (g) => {
+      const otherSteps = (g) => {
         const k = setKey(g.map((x) => x.id));
-        return [...new Set(rm.steps.filter((s) => s.track_id !== trk?.id && setKey(rm.links.filter((l) => l.step_id === s.id).map((l) => l.subject_id)) === k)
-          .map((s) => cat.departments.find((x) => x.id === rm.tracks.find((t) => t.id === s.track_id)?.department_id)?.name).filter(Boolean))];
+        return rm.steps.filter((s) => s.track_id !== trk?.id && setKey(rm.links.filter((l) => l.step_id === s.id).map((l) => l.subject_id)) === k);
       };
+      const othersWith = (g) => [...new Set(otherSteps(g)
+        .map((s) => cat.departments.find((x) => x.id === rm.tracks.find((t) => t.id === s.track_id)?.department_id)?.name).filter(Boolean))];
+      // 다른 학과 같은 단계의 요약(처음 보이는 것), 이미 모든 다른 학과와 같은 문구인지(= 동기화된 단계, 2026-12-03)
+      const otherSummary = (g) => otherSteps(g).map((s) => (s.summary ?? "").trim()).find(Boolean) ?? "";
+      const inSync = (g, text) => { const o = otherSteps(g); return !!o.length && !!text.trim() && o.every((s) => (s.summary ?? "").trim() === text.trim()); };
       const joinsFor = (order) => order.slice(0, -1).map((x, i) => { const a = stepOf(x); return !!a && a === stepOf(order[i + 1]); });
       const groupsOf = (order, joins) => { const g = []; order.forEach((id, i) => { const x = byId.get(id); if (i > 0 && joins[i - 1]) g.at(-1).push(x); else g.push([x]); }); return g; };
       const gkey = (g) => g.map((x) => x.id).join(",");
@@ -107,10 +111,11 @@ export async function render({ main }) {
       const baseOrder = trk?.custom_order && sameSet ? pubFlat : deptIds;
       if (d?.dept !== dept.id) {
         const baseJoins = joinsFor(baseOrder);
-        d = { dept: dept.id, order: [...baseOrder], joins: baseJoins, summaries: {}, sync: [] };
+        const baseSync = groupsOf(baseOrder, baseJoins).filter((g) => inSync(g, publishedSummary(g))).map(gkey);
+        d = { dept: dept.id, order: [...baseOrder], joins: baseJoins, summaries: {}, sync: [...baseSync] };
         track({
           id: `roadmap:${dept.id}`, slot: "roadmap", title: `${dept.name} 로드맵`,
-          baseline: { order: baseOrder, joins: baseJoins, summaries: Object.fromEntries(groupsOf(baseOrder, baseJoins).map((x) => [gkey(x), publishedSummary(x)])), sync: [] },
+          baseline: { order: baseOrder, joins: baseJoins, summaries: Object.fromEntries(groupsOf(baseOrder, baseJoins).map((x) => [gkey(x), publishedSummary(x)])), sync: baseSync },
           read: () => {
             const gs = groupsOf(d.order, d.joins);
             return { order: d.order, joins: d.joins, summaries: Object.fromEntries(gs.map((x) => [gkey(x), summaryOf(x)])), sync: gs.map(gkey).filter((k) => d.sync.includes(k)) };
@@ -142,7 +147,16 @@ export async function render({ main }) {
       const plus = (i) => h("button", {
         type: "button", class: "rm-plus", "aria-pressed": String(d.joins[i]),
         title: d.joins[i] ? "묶음 풀기" : "앞뒤 과목을 한 단계로 묶기", "aria-label": `${list[i].name}와 ${list[i + 1].name} 묶기`,
-        onclick: () => { d.joins[i] = !d.joins[i]; draw(); },
+        onclick: () => {
+          d.joins[i] = !d.joins[i];
+          // 묶은 단계가 다른 학과에 이미 요약과 함께 있으면 그 문구를 넣고 [타학과 동기화] 체크
+          if (d.joins[i]) {
+            const g = groupsOf(d.order, d.joins).find((x) => x.some((y) => y.id === list[i].id));
+            const t = otherSummary(g);
+            if (t) { d.summaries[gkey(g)] = t; if (!d.sync.includes(gkey(g))) d.sync = [...d.sync, gkey(g)]; }
+          }
+          draw();
+        },
       }, "+");
       const chain = h("div", { class: "rm-chain" });
       const clearMarks = () => chain.querySelectorAll(".drop-before,.drop-after").forEach((x) => x.classList.remove("drop-before", "drop-after"));
@@ -186,7 +200,11 @@ export async function render({ main }) {
         const others = othersWith(g);
         const syncBox = others.length ? h("label", { class: "rm-sync", title: `같은 단계가 있는 학과: ${others.join(", ")}` },
           h("input", { type: "checkbox", checked: d.sync.includes(gkey(g)), "aria-label": `${roadmapLabel(g.map((s) => s.name))} 타학과 동기화`,
-            onchange: (e) => { d.sync = e.target.checked ? [...d.sync, gkey(g)] : d.sync.filter((k) => k !== gkey(g)); } }),
+            onchange: (e) => {
+              d.sync = e.target.checked ? [...d.sync, gkey(g)] : d.sync.filter((k) => k !== gkey(g));
+              // 체크를 풀면 빈칸 → [AI 요약]으로 이 학과만의 문구
+              if (!e.target.checked) { d.summaries[gkey(g)] = ""; area.value = ""; }
+            } }),
           "타학과 동기화") : null;
         // 이름 칸은 두 줄 높이로 고정(과목이 하나든 둘이든 글 상자가 같은 위치)
         return h("div", { class: "step" }, h("b", { class: "rm-label" }, roadmapLabel(g.map((s) => s.name))), area,

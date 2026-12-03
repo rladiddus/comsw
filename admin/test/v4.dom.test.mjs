@@ -2139,3 +2139,78 @@ test("옵저버(보기 전용): 관리 메뉴는 보이고 내 작업은 없음,
     document.querySelectorAll("dialog").forEach((d) => d.remove());
   }
 });
+
+test("선수강 과목: 학과 탭 과목 팝업 [선수강 과목 추가] → 그 학과 로드맵 앞 과목만 고르기 → 저장하고 목록에 보임", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const local = fakeSupabase({
+    subjects: [{ id: "s1", name: "캐드1", sort_order: 0 }, { id: "s2", name: "캐드2", sort_order: 1 }, { id: "s3", name: "아트 드로잉", sort_order: 2 }, { id: "s4", name: "레빗", sort_order: 3 }],
+    subject_departments: [{ subject_id: "s1", department_id: "d1" }, { subject_id: "s2", department_id: "d1" }, { subject_id: "s4", department_id: "d1" }, { subject_id: "s3", department_id: "d2" }],
+    roadmap_tracks: [{ id: "t1", department_id: "d1" }],
+    roadmap_steps: [{ id: "st1", track_id: "t1", position: 1 }, { id: "st2", track_id: "t1", position: 2 }, { id: "st3", track_id: "t1", position: 3 }],
+    roadmap_step_subjects: [{ step_id: "st1", subject_id: "s2" }, { step_id: "st2", subject_id: "s1" }, { step_id: "st3", subject_id: "s4" }],
+    subject_prerequisites: [],
+  });
+  const from = fake.from.bind(fake);
+  fake.from = (t) => (["subjects", "subject_departments", "roadmap_tracks", "roadmap_steps", "roadmap_step_subjects", "subject_prerequisites"].includes(t) ? local.from(t) : from(t));
+  const calls = [];
+  fake.rpc = async (name, args) => { calls.push([name, args]); return { data: name === "comsw_v4_unpublished" ? false : null, error: null }; };
+  const main = await open("courses", undefined, fake);
+  [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "학과 구성").click();
+  [...main.querySelectorAll(".subject-chip")].find((b) => b.textContent === "캐드1").click();
+  await flush();
+  const pop = [...document.querySelectorAll("dialog.modal")].at(-1);
+  [...pop.querySelectorAll("button")].find((b) => b.textContent === "선수강 과목 추가").click();
+  const picker = [...document.querySelectorAll("dialog.modal")].at(-1);
+  assert.match(picker.textContent, /캐드1 선수강 과목 고르기/);
+  const names = [...picker.querySelectorAll("tr.pick")].map((tr) => tr.children[1].textContent);
+  assert.deepEqual(names, ["캐드2"], "로드맵에서 캐드1보다 앞 단계 과목만(뒤의 레빗·다른 학과 과목은 없음)");
+  picker.querySelector("tr.pick").click();
+  [...picker.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
+  await flush();
+  assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_prereqs"), ["comsw_v4_save_prereqs", { p_subject: "s1", p_prereqs: ["s2"] }]);
+  assert.match(pop.textContent, /선수강: 캐드2/);
+});
+
+test("로드맵 타학과 동기화(2026-12-03): 묶으면 다른 학과 문구가 들어가고 체크, 체크를 풀면 빈칸, 이미 같은 문구인 단계는 처음부터 체크", async () => {
+  const setup = async (extra) => {
+    const fake = db();
+    const calls = [];
+    fake.rpc = async (name, args) => { calls.push([name, args]); return { data: false, error: null }; };
+    const local = fakeSupabase({ ...extra });
+    const base = fake.from.bind(fake);
+    fake.from = (t) => (t in extra ? local.from(t) : base(t));
+    const main = await open("roadmap", undefined, fake);
+    main.querySelector(".dept-chips [data-dept='d1']").click();
+    await flush();
+    return { main, calls };
+  };
+  const other = { id: "st2", track_id: "t2", position: 1, summary: "묶음 문구" };
+  const otherLinks = [{ step_id: "st2", subject_id: "s1", sort_order: 1 }, { step_id: "st2", subject_id: "s2", sort_order: 2 }];
+  // 1) 아직 안 묶은 학과에서 [+]로 묶기
+  let { main, calls } = await setup({
+    roadmap_tracks: [{ id: "t2", department_id: "d2", name: "시각학과" }], roadmap_steps: [other], roadmap_step_subjects: otherLinks,
+  });
+  main.querySelector(".rm-plus").click();
+  await flush();
+  const area = () => main.querySelector("textarea[aria-label='캐드 1~2 요약']");
+  assert.equal(area().value, "묶음 문구", "다른 학과 문구가 들어감");
+  const box = () => main.querySelector(".rm-sync input");
+  assert.equal(box().checked, true, "타학과 동기화 자동 체크");
+  box().click();
+  await flush();
+  assert.equal(area().value, "", "체크를 풀면 빈칸");
+  barBtn("사이트 적용").click();
+  await flush();
+  const [, args] = calls.find(([n]) => n === "comsw_v4_save_roadmap");
+  assert.equal(args.p_sync, undefined);
+  assert.equal(args.p_groups[0].summary, "");
+  // 2) 이미 같은 문구로 묶여 있는 단계는 처음부터 체크(바뀐 것 없음)
+  ({ main } = await setup({
+    roadmap_tracks: [{ id: "t1", department_id: "d1", name: "건축학과" }, { id: "t2", department_id: "d2", name: "시각학과" }],
+    roadmap_steps: [{ id: "st1", track_id: "t1", position: 1, summary: "묶음 문구" }, other],
+    roadmap_step_subjects: [{ step_id: "st1", subject_id: "s1", sort_order: 1 }, { step_id: "st1", subject_id: "s2", sort_order: 2 }, ...otherLinks],
+  }));
+  assert.equal(box().checked, true);
+  assert.ok(!barBtn("사이트 적용"), "처음 상태는 바뀐 것 없음");
+});

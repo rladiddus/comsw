@@ -7,6 +7,7 @@ import { baseName, curriculumUnits, deptOrder, stepState } from "../rules.mjs";
 import { deptLayout, moveItem } from "./dept-layout.mjs";
 import { assignedFirst, commonEditor, fillFrom } from "./common-editor.mjs";
 import { prepEditor } from "./prep.mjs";
+import { subjectPicker } from "../subject-picker.mjs";
 import { canSwitch, unsaved, untrack, track } from "../changes.mjs";
 
 let state = { tab: "depts", dept: null };
@@ -21,11 +22,13 @@ export async function render({ main, params = [] }) {
   await fill(body, async () => {
     const cat = await data.catalog();
     const subjects = data.general(cat); // 일반 과목만(방학 특강 과목은 방학 특강 메뉴)
-    const [weeks, approved, isubs, settings] = await Promise.all([
+    let [weeks, approved, isubs, settings, rm, pre] = await Promise.all([
       data.weeks(),
       data.curricula((q) => q.eq("status", "approved").order("id")), // 페이지로 나눠 읽어도 겹치지 않게 id 순서
       data.all("instructor_subjects"),
       data.settings().catch(() => []),
+      data.roadmap(),
+      data.prereqs().catch(() => []), // 운영 SQL(20261203010000) 실행 전에도 화면은 열리게
     ]);
     // 학과 탭 윗줄 개수: 홈페이지 학과 커리큘럼과 같은 값(site_settings dept_tab_top, 없으면 5)
     const topN = Number.parseInt(settings.find((s) => s.key === "dept_tab_top")?.value, 10) > 0
@@ -51,9 +54,41 @@ export async function render({ main, params = [] }) {
       return pill(st.label, st.kind);
     };
 
+    // 선수강 후보: 로드맵에서 이 과목보다 앞 단계의 과목(로드맵이 없는 학과는 학과·과목 순서).
+    // 학과 탭에서 열면 그 학과만, 전체 과목에서 열면 과목이 든 학과 모두.
+    const earlierOf = (id, deptId) => {
+      const out = [];
+      for (const d of deptId ? [deptId] : cat.links.filter((l) => l.subject_id === id).map((l) => l.department_id)) {
+        const t = rm.tracks.find((x) => x.department_id === d);
+        const seq = t
+          ? rm.steps.filter((x) => x.track_id === t.id).sort((a, b) => a.position - b.position).map((st) => rm.links.filter((l) => l.step_id === st.id).map((l) => l.subject_id))
+          : deptOrder(cat.links.filter((l) => l.department_id === d), subjects).map((x) => [x.id]);
+        const at = seq.findIndex((g) => g.includes(id));
+        if (at > 0) for (const x of seq.slice(0, at).flat()) if (!out.includes(x)) out.push(x);
+      }
+      return out.map((x) => subjects.find((s) => s.id === x)).filter(Boolean);
+    };
+    const prereqOf = (id) => pre.filter((p) => p.subject_id === id).map((p) => p.prereq_id);
+
     // 과목 팝업: 왼쪽 강사, 오른쪽 공통 4단계. 전체 과목에서 열면 [과목 삭제]도.
-    const openSubject = (s, { withDelete = false } = {}) => {
+    const openSubject = (s, { withDelete = false, deptId = null } = {}) => {
       const popMsg = h("div");
+      // 선수강 과목: 로드맵 앞 과목 중에서 체크 → 바로 저장·공개
+      const nameOf = (id) => subjects.find((x) => x.id === id)?.name;
+      const preList = h("p", { class: "muted", style: "margin:6px 0 0" });
+      const drawPre = () => { const n = prereqOf(s.id).map(nameOf).filter(Boolean); preList.textContent = n.length ? `선수강: ${n.join(", ")}` : ""; preList.hidden = !n.length; };
+      drawPre();
+      const preBtn = h("button", { type: "button", class: "btn", style: "white-space:nowrap;margin-top:8px", onclick: () => {
+        const cand = earlierOf(s.id, deptId);
+        if (!cand.length) { popMsg.replaceChildren(note("로드맵에서 이 과목 앞에 있는 과목이 없습니다.")); return; }
+        const rank = (id) => { const i = cand.findIndex((x) => x.id === id); return i < 0 ? Infinity : i; };
+        subjectPicker(`${s.name} 선수강 과목 고르기`, cat, cand, prereqOf(s.id), (ids) => busy(preBtn, popMsg, async () => {
+          const sorted = [...ids].sort((a, b) => rank(a) - rank(b));
+          await data.call("comsw_v4_save_prereqs", { p_subject: s.id, p_prereqs: sorted });
+          pre = pre.filter((p) => p.subject_id !== s.id).concat(sorted.map((x, i) => ({ subject_id: s.id, prereq_id: x, sort_order: i + 1 })));
+          drawPre();
+        }));
+      } }, "선수강 과목 추가");
       const steps = stepsOf(s.id);
       // 과목명 수정: 팝업 [수정]을 누른 동안만 보임(작은 팝업, 바로 반영)
       const renameBtn = h("button", { type: "button", class: "btn", hidden: true, style: "margin-bottom:8px", onclick: () => renamePopup(s, () => { pop.close(); reload(); }) }, "과목명 수정");
@@ -63,6 +98,7 @@ export async function render({ main, params = [] }) {
         s.duration ? h("p", { class: "muted" }, `과정 기간 ${s.duration}`) : null,
         s.relink_needed ? note("복원한 과목입니다. 학과나 방학 특강에 다시 넣기 전에는 홈페이지에 나오지 않습니다.") : null,
         h("button", { type: "button", class: "btn", style: "white-space:nowrap", onclick: (e) => busy(e.currentTarget, popMsg, () => openPrep(baseName(s.name))) }, `공통 준비물(${baseName(s.name)})`),
+        h("div", {}, preBtn), preList,
         withDelete ? h("div", { style: "margin-top:10px" }, h("button", { type: "button", class: "btn danger", onclick: (e) => busy(e.currentTarget, popMsg, async () => {
           const d = deptsOf(s.id), v = vacsOf(s.id);
           const where = [d.length ? `학과: ${d.join(", ")}` : "", v.length ? `방학 특강: ${v.join(", ")}` : ""].filter(Boolean).join("\n") || "연결된 학과·방학 특강 없음";
@@ -200,7 +236,7 @@ export async function render({ main, params = [] }) {
         view = [
           deptChips(),
           h("div", { style: "height:14px" }),
-          dept ? deptLayout(dept, ordered, subjects, { cat, msg, reload, stepPill, stepsOf, draftOf, openSubject: (id) => openSubject(subjects.find((x) => x.id === id)), rename: () => deptPopup(dept),
+          dept ? deptLayout(dept, ordered, subjects, { cat, msg, reload, stepPill, stepsOf, draftOf, openSubject: (id) => openSubject(subjects.find((x) => x.id === id), { deptId: dept.id }), rename: () => deptPopup(dept),
             activeSwitch: toggleSwitch(deptMeta.active[dept.id] !== false, `${dept.name} 홈페이지 공개`, (next) => { deptMeta.active[dept.id] = next; draw(); }) })
             : box(null, fail("학과가 없습니다. [+ 학과 추가]로 만들어주세요.")),
         ];

@@ -4,7 +4,7 @@
  * 한 단계에 묶인 과목(예: 'AI포토샵' + 'AI일러스트', 'AI웹툰 1~6')은 과목마다 슬라이드를 이어 붙인다(점·휠·화살표로 넘김).
  *
  * window.ComswSubjectPopup.open({ deptName, engName, labels, index, rows })
- *   rows: '컴수원_전체수업' 시트의 값 배열들(B 학과, C 과목, D 단계, F 내용, H 이미지)
+ *   rows: '컴수원_전체수업' 시트의 값 배열들(B 학과, C 과목, D 단계, F 내용, H 이미지, 인덱스 26 선수강 과목(줄바꿈))
  *   labels: 그 학과 로드맵 블록 이름들(순서대로). 쉼표·줄바꿈으로 여러 과목, 'AI웹툰 1~6'처럼 합친 이름도 됨
  *   index: 누른 블록 번호 → 그 과목 화면부터 보이고, ‹ › 버튼·좌우 방향키·밀기(태블릿)로 학과 전체 과목을 오간다(2026-11-26)
  *   (예전처럼 label 하나만 줘도 된다)
@@ -28,6 +28,12 @@
     + '.sp-title-area{position:relative;padding-left:24px;display:flex;flex-direction:column;align-items:flex-start}'
     + '.sp-circle{width:110px;height:110px;background:#ff512f;border-radius:50%;position:absolute;left:0;top:0;z-index:1}'
     + '.sp-title,.sp-sub{font-weight:900;font-size:64px;line-height:1.15;color:#111;position:relative;z-index:2;white-space:nowrap;display:block;max-width:310px;overflow:hidden}'
+    // 선수강 과목(2026-12-03): 설정된 과목만 제목 아래 주황 선 + '선수강 과목' + 과목명(누르면 그 과목 화면으로)
+    + '.sp-pre{position:relative;z-index:2;margin-top:44px;padding-top:18px;border-top:3px solid #ff512f;width:260px;font-family:"Pretendard Variable",Pretendard,sans-serif}'
+    + '.sp-pre-h{font-weight:800;font-size:28px;color:#111;margin-bottom:12px}'
+    + '.sp-pre-item{display:block;font-family:inherit;font-weight:500;font-size:22px;line-height:1.5;color:#111;background:none;border:0;padding:0;text-align:left;cursor:pointer;transition:color .2s ease}'
+    + '.sp-pre-item:hover,.sp-pre-item:focus-visible{color:#ff512f}'
+    + 'span.sp-pre-item{cursor:default}span.sp-pre-item:hover{color:#111}'
     + '.sp-badge{font-size:28px;font-weight:700;color:#aaa;margin-top:10px;position:relative;z-index:2}'
     + '.sp-weeks{display:grid;grid-template-columns:repeat(4,1fr);gap:30px;width:100%}'
     + '.sp-weeks.cols-3{display:flex;justify-content:space-between;gap:30px}'
@@ -77,7 +83,7 @@
     + '.sp-lb-nav.prev{left:40px}.sp-lb-nav.next{right:40px}';
 
   var popup, scaleBox, dotsBox, msgBox, lightbox, lbMedia, lbSubject, lbWeek, lbBody, lbPrev, lbNext;
-  var slides = [], current = 0, weeks = [], lbIndex = -1;
+  var slides = [], current = 0, weeks = [], lbIndex = -1, firstSlide = {};
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
@@ -178,7 +184,7 @@
     rows.forEach(function(v) {
       var dept = T(v[1]), name = T(v[2]), title = T(v[3]);
       if (!dept || dept.indexOf(key) < 0 || !name || !title) return;
-      if (!map[name]) { map[name] = { name: name, weeks: [] }; order.push(name); }
+      if (!map[name]) { map[name] = { name: name, weeks: [], pre: String(v[26] == null ? '' : v[26]).split(/\r?\n/).map(T).filter(Boolean) }; order.push(name); }
       var img = T(v[7]);
       map[name].weeks.push({ title: title, content: String(v[5] == null ? '' : v[5]).trim(), img: img ? drive(img) : '' });
     });
@@ -211,7 +217,12 @@
     el.innerHTML = '<div class="sp-head"><span>' + esc(engName) + '</span><span>CURRICULUM</span></div>'
       + '<div class="sp-body"><div class="sp-title-area"><div class="sp-circle"></div>'
       + '<span class="sp-title">' + esc(subject.name) + '</span><span class="sp-sub">커리큘럼</span>'
-      + (badge ? '<span class="sp-badge">' + esc(badge) + '</span>' : '') + '</div>'
+      + (badge ? '<span class="sp-badge">' + esc(badge) + '</span>' : '')
+      + (subject.pre && subject.pre.length ? '<div class="sp-pre"><div class="sp-pre-h">선수강 과목</div>' + subject.pre.map(function(n) {
+        return firstSlide[n] != null
+          ? '<button type="button" class="sp-pre-item" data-go="' + esc(n) + '">' + esc(n) + '</button>'
+          : '<span class="sp-pre-item">' + esc(n) + '</span>';
+      }).join('') + '</div>' : '') + '</div>'
       + '<div class="sp-weeks' + (chunk.length === 3 ? ' cols-3' : '') + '">'
       + chunk.map(function(w, i) {
         var media = w.img
@@ -221,6 +232,9 @@
           + '<div class="sp-label">' + esc(w.title) + '</div><div class="sp-line"></div><div class="sp-text">' + esc(w.content) + '</div></div>';
       }).join('')
       + '</div></div><div class="sp-foot">SBS ACADEMY AIX SUWON</div>';
+    el.querySelectorAll('.sp-pre-item[data-go]').forEach(function(b) {
+      b.addEventListener('click', function() { go(firstSlide[b.dataset.go]); });
+    });
     el.querySelectorAll('.sp-img').forEach(function(box) {
       box.addEventListener('click', function() { showLightbox(+box.dataset.i); });
       box.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showLightbox(+box.dataset.i); } });
@@ -236,10 +250,12 @@
   function build(engName, list) {
     slides = [];
     weeks = [];
-    var firstSlide = {};
+    firstSlide = {};
+    // 선수강 과목 버튼이 갈 화면 번호를 먼저 센다(4단계 넘으면 3단계씩 여러 화면)
+    var n = 0;
+    list.forEach(function(s) { firstSlide[s.name] = n; n += s.weeks.length <= 4 ? 1 : Math.ceil(s.weeks.length / 3); });
     list.forEach(function(s) {
       var start = weeks.length;
-      firstSlide[s.name] = slides.length;
       s.weeks.forEach(function(w) { weeks.push({ subject: s.name, week: w }); });
       if (s.weeks.length <= 4) { slides.push(slideFor(engName, s, s.weeks, '', start)); return; }
       var chunks = [];

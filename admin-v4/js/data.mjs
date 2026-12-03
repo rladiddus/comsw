@@ -171,3 +171,5 @@ export const roadmap = async () => {
   const [tracks, steps, links] = await Promise.all([all("roadmap_tracks"), all("roadmap_steps"), all("roadmap_step_subjects")]);
   return { tracks, steps, links };
 };
+// 선수강 과목(과목마다 한 목록, sort_order 순서)
+export const prereqs = () => all("subject_prerequisites", (q) => q.order("sort_order"));

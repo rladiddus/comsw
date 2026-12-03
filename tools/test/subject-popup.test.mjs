@@ -92,7 +92,7 @@ for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
     assert.match(html, /<script src="\.\/assets\/js\/subject-popup\.js\?v=\d+"><\/script>/);
     assert.match(html, /openSubjectCurriculum\(dept\.deptName, dept\.engName \|\| '', dept\.subjects\.map\(function\(x\) \{ return x\.name; \}\), s\)/);
     assert.match(html, /box\.addEventListener\('click', openThis\);/);
-    assert.match(html, /subject-popup\.js\?v=9/);
+    assert.match(html, /subject-popup\.js\?v=10/);
   });
 }
 
@@ -110,5 +110,24 @@ test("팝업: 학과 전체 과목을 이어 붙이고 누른 과목 화면부�
   for (let i = 0; i < 3; i++) doc.querySelector(".sp-nav.next").click();
   assert.equal(now(), "시각편집 포트폴리오");
   assert.ok(doc.querySelector(".sp-nav.next").disabled, "맨 끝에서는 › 꺼짐");
+  window.ComswSubjectPopup.close();
+});
+
+test("선수강 과목: 설정된 과목만 제목 아래 선·제목·과목명, 과목명을 누르면 그 과목 화면으로", () => {
+  const r = (name, pre = "") => Object.assign(row("시각편집", name, "1단계", name), { 26: pre });
+  window.ComswSubjectPopup.open({ deptName: "시각편집학과", engName: "VISUAL EDITING", labels: ["AI베이직", "AI콘텐츠제작", "AI포토샵"], index: 2,
+    rows: [r("AI베이직"), r("AI콘텐츠제작"), r("AI포토샵", "AI베이직\nAI콘텐츠제작\n없는과목")] });
+  const doc = window.document;
+  const slides = [...doc.querySelectorAll(".sp-slide")];
+  assert.equal(slides[0].querySelector(".sp-pre"), null, "선수강 없으면 선·글자 모두 없음");
+  const box = slides[2].querySelector(".sp-pre");
+  assert.equal(box.querySelector(".sp-pre-h").textContent, "선수강 과목");
+  assert.deepEqual([...box.querySelectorAll(".sp-pre-item")].map((x) => [x.tagName, x.textContent]),
+    [["BUTTON", "AI베이직"], ["BUTTON", "AI콘텐츠제작"], ["SPAN", "없는과목"]], "이 학과에 없는 과목은 글자만");
+  assert.match(doc.head.textContent, /\.sp-pre-h\{font-weight:800/);
+  assert.match(doc.head.textContent, /\.sp-pre-item:hover[^{]*\{color:#ff512f\}/);
+  assert.ok(slides[2].classList.contains("active"));
+  box.querySelectorAll("button")[1].click();
+  assert.ok(slides[1].classList.contains("active"), "AI콘텐츠제작 화면으로");
   window.ComswSubjectPopup.close();
 });

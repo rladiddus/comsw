@@ -75,7 +75,8 @@ export async function render({ main, params = [] }) {
       const popMsg = h("div");
       // 선수강 과목: 로드맵 앞 과목 중에서 체크 → 바로 저장·공개
       const nameOf = (id) => subjects.find((x) => x.id === id)?.name;
-      const preList = h("p", { class: "muted", style: "margin:6px 0 0" });
+      // width:0 + min-width:100%: 긴 목록이 왼쪽 박스를 넓히지 않고 박스 폭에서 줄바꿈
+      const preList = h("p", { class: "muted", style: "margin:6px 0 0;width:0;min-width:100%;overflow-wrap:anywhere" });
       const drawPre = () => { const n = prereqOf(s.id).map(nameOf).filter(Boolean); preList.textContent = n.length ? `선수강: ${n.join(", ")}` : ""; preList.hidden = !n.length; };
       drawPre();
       const preBtn = h("button", { type: "button", class: "btn", style: "white-space:nowrap;margin-top:8px", onclick: () => {

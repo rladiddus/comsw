@@ -19,6 +19,15 @@ for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
     assert.deepEqual(members, [["2D모션1", "2D모션2"], ["AI영상기획"]], "보이는 이름마다 든 과목(대면 수업 색칠용)");
     assert.ok(html.includes(".name-part.offline { color: var(--roadmap-blue); }"));
     assert.ok(html.includes("normalizeText(values[27]) === '1'"));
+    const isOff = new Function("offlineSubjectNames", "allSubjectNames", "nameKey", `${pick("isOfflineName")}return isOfflineName;`)(
+      { "AI에이전트 1": true, "AI에이전트 2": true, "AI웹툰1": true, "CG1": true },
+      { "AI에이전트 1": true, "AI에이전트 2": true, "AI웹툰1": true, "AI웹툰2": true, "CG1": true, "CG2": true, "디지털 드로잉 1~2": true },
+      (n) => String(n || "").replace(/s+/g, " ").trim());
+    assert.equal(isOff("AI에이전트 1~2"), true, "로드맵 칸에 합친 이름만 있어도 번호마다 과목을 찾음");
+    assert.equal(isOff("AI웹툰 1~2"), false, "하나라도 대면이 아니면 파랑 아님");
+    assert.equal(isOff("CG1"), true);
+    assert.equal(isOff("디지털 드로잉 1~2"), false, "그 이름의 과목이 있으면 그 과목 기준");
+    assert.equal(isOff("없는과목 1~3"), false);
   });
   test(`${page}: 학과 이름을 누르면 나오는 표는 학과 커리큘럼 페이지와 같은 과목(학과 구성 기준, 로드맵 단계 이름으로 찾지 않음)`, async () => {
     const pick = (name) => html.match(new RegExp(`    (?:async )?function ${name}\\([\\s\\S]*?\\n    }\\n`))[0];

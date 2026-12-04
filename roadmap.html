@@ -692,7 +692,20 @@
 
     // 대면 수업 과목 이름(전체수업 행 인덱스 27 = '1', 20261204010000). 공백은 한 칸으로 맞춰 비교.
     let offlineSubjectNames = {};
+    let allSubjectNames = {};
     const nameKey = function(n) { return String(n || '').replace(/\s+/g, ' ').trim(); };
+    // 로드맵 칸에 합친 이름('AI에이전트 1~2')만 있으면 번호마다 실제 과목('AI에이전트 1'·'AI에이전트1')을 찾아 모두 대면인지 본다.
+    function isOfflineName(name) {
+      const k = nameKey(name);
+      if (allSubjectNames[k]) return !!offlineSubjectNames[k];
+      const m = k.match(/^(.*?)\s*(\d+)\s*~\s*(\d+)$/);
+      if (!m) return false;
+      const found = [];
+      for (let i = Number(m[2]); i <= Number(m[3]) && i - Number(m[2]) < 50; i++) {
+        [m[1] + ' ' + i, m[1] + i].forEach(function(c) { if (allSubjectNames[c]) found.push(c); });
+      }
+      return found.length > 0 && found.every(function(c) { return offlineSubjectNames[c]; });
+    }
 
     function buildDeptGroupsFromRoadmapRows(rawRows) {
       const groups = [];
@@ -731,6 +744,7 @@
         const name = normalizeText(values[14]);   // O열
         const engName = normalizeText(values[20]); // U열
         if (name && engName) deptEngMap[name] = engName;
+        if (normalizeText(values[2])) allSubjectNames[nameKey(values[2])] = true;
         if (normalizeText(values[27]) === '1') offlineSubjectNames[nameKey(values[2])] = true;
       });
 
@@ -997,7 +1011,7 @@
           // 각 이름을 .name-part로 감쌈 → flex-wrap이 좌우 / 위아래 자동 처리
           // 묶인 이름('2D모션 1~2')은 든 과목이 모두 대면 수업일 때만 파란색
           nameHtml = names.map(function(n, i) {
-            const offline = (members[i] || []).length > 0 && members[i].every(function(m) { return offlineSubjectNames[nameKey(m)]; });
+            const offline = (members[i] || []).length > 0 && members[i].every(isOfflineName);
             return '<span class="name-part' + (offline ? ' offline' : '') + '">' + escapeHtml(n) + '</span>';
           }).join('');
         }

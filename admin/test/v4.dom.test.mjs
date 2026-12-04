@@ -2214,3 +2214,35 @@ test("로드맵 타학과 동기화(2026-12-03): 묶으면 다른 학과 문구�
   assert.equal(box().checked, true);
   assert.ok(!barBtn("사이트 적용"), "처음 상태는 바뀐 것 없음");
 });
+
+test("대면 수업(2026-12-04): 과목 팝업 제목 옆 [대면수업] 체크 → 바로 저장, 다시 열면 체크된 채", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const local = fakeSupabase({
+    subjects: [{ id: "s1", name: "캐드1", sort_order: 0, is_offline: false }],
+    subject_departments: [{ subject_id: "s1", department_id: "d1" }],
+    roadmap_tracks: [], roadmap_steps: [], roadmap_step_subjects: [], subject_prerequisites: [],
+  });
+  const from = fake.from.bind(fake);
+  fake.from = (t) => (["subjects", "subject_departments", "roadmap_tracks", "roadmap_steps", "roadmap_step_subjects", "subject_prerequisites"].includes(t) ? local.from(t) : from(t));
+  const calls = [];
+  fake.rpc = async (name, args) => { calls.push([name, args]); return { data: name === "comsw_v4_unpublished" ? false : null, error: null }; };
+  const main = await open("courses", undefined, fake);
+  [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "학과 구성").click();
+  const chip = () => [...main.querySelectorAll(".subject-chip")].find((b) => b.textContent === "캐드1");
+  chip().click();
+  await flush();
+  let pop = [...document.querySelectorAll("dialog.modal")].at(-1);
+  const box = () => pop.querySelector(".modal-head h3 input[type=checkbox]");
+  assert.match(pop.querySelector(".modal-head h3").textContent, /캐드1 · 공통 커리큘럼\(일반\)대면수업/);
+  assert.equal(box().checked, false);
+  box().checked = true;
+  box().dispatchEvent(new document.defaultView.Event("change"));
+  await flush();
+  assert.deepEqual(calls.find(([n]) => n === "comsw_v4_set_offline"), ["comsw_v4_set_offline", { p_subject: "s1", p_on: true }]);
+  pop.close?.(); pop.remove();
+  chip().click();
+  await flush();
+  pop = [...document.querySelectorAll("dialog.modal")].at(-1);
+  assert.equal(box().checked, true, "다시 열어도 체크");
+});

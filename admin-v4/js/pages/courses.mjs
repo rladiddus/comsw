@@ -131,6 +131,15 @@ export async function render({ main, params = [] }) {
         onClose: () => untrack(editor.trackId),
         actions: [editBtn],
       });
+      // 제목 옆 [대면수업]: 체크하면 바로 저장·공개, 홈페이지 로드맵에서 과목 이름이 파란색
+      const offBox = h("input", { type: "checkbox", checked: !!s.is_offline, onchange: async () => {
+        const on = offBox.checked;
+        offBox.disabled = true;
+        try { await data.call("comsw_v4_set_offline", { p_subject: s.id, p_on: on }); s.is_offline = on; popMsg.replaceChildren(); }
+        catch (e) { offBox.checked = !on; popMsg.replaceChildren(note(e.message || String(e))); }
+        finally { offBox.disabled = false; }
+      } });
+      pop.dlg.querySelector(".modal-head h3").append(h("label", { style: "display:inline-flex;align-items:center;gap:6px;margin-left:14px;font-weight:600;font-size:14px;cursor:pointer" }, offBox, "대면수업"));
       // 왼쪽 칸은 '공통 준비물(과목)' 버튼이 한 줄에 들어갈 만큼 넓게(최소 240px)
       pop.dlg.style.setProperty("--picks", "minmax(240px, max-content)");
       pop.dlg.classList.add("modal-fit"); // 높이는 내용만큼(빈 아래쪽 없이), 화면보다 크면 안에서 스크롤

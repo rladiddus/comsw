@@ -224,6 +224,9 @@
     }
     .subject-box:focus-visible { outline: 2px solid #ff512f; outline-offset: 2px; } /* 마우스를 올리면 글자색만(회색 배경 없음), 키보드로 고를 때만 테두리 */
     .subject-box:hover .subject-name { color: #ff512f; }
+    /* 대면 수업 과목은 CURRICULUM 글자와 같은 파란색, 마우스를 올리면 다른 과목처럼 주황(2026-12-04) */
+    .subject-name .name-part.offline { color: var(--roadmap-blue); }
+    .subject-box:hover .subject-name .name-part.offline { color: #ff512f; }
     .subject-name {
       display: flex;
       flex-direction: column;
@@ -687,6 +690,10 @@
       return supabaseSheetCache[cacheKey];
     }
 
+    // 대면 수업 과목 이름(전체수업 행 인덱스 27 = '1', 20261204010000). 공백은 한 칸으로 맞춰 비교.
+    let offlineSubjectNames = {};
+    const nameKey = function(n) { return String(n || '').replace(/\s+/g, ' ').trim(); };
+
     function buildDeptGroupsFromRoadmapRows(rawRows) {
       const groups = [];
       let current = null;
@@ -724,6 +731,7 @@
         const name = normalizeText(values[14]);   // O열
         const engName = normalizeText(values[20]); // U열
         if (name && engName) deptEngMap[name] = engName;
+        if (normalizeText(values[27]) === '1') offlineSubjectNames[nameKey(values[2])] = true;
       });
 
       return buildDeptGroupsFromRoadmapRows(roadmapRows).map(function(group) {
@@ -806,7 +814,8 @@
     /* ============================================== */
     /*  과목명 multi-value split (",", " / ", 줄바꿈 등) */
     /* ============================================== */
-    function splitSubjectNames(raw) {
+    // members(선택): 보이는 이름마다 그 이름에 든 과목 이름들을 같은 순서로 담는다(대면 수업 색칠용).
+    function splitSubjectNames(raw, members) {
       if (!raw) return [];
       const parts = String(raw).split(/[,\n\r/]| {2,}/);
       const names = parts
@@ -815,7 +824,7 @@
         }, [])
         .map(function(s) { return s.replace(/\s+/g, ' ').trim(); })
         .filter(function(s) { return s.length > 0; });
-      return mergeNumberedSubjectNames(names);
+      return mergeNumberedSubjectNames(names, members);
     }
 
     function splitNumberedSequence(value) {
@@ -840,7 +849,7 @@
 
     // 이름 끝 숫자(또는 '1~2' 범위)만 다른 과목은 한 이름으로: '디지털 드로잉 1~2' + '디지털 드로잉 3~4' → '디지털 드로잉 1~4'
     // (2026-11-26 사용자 요청, 관리 화면 roadmapLabel과 같은 규칙). 하나뿐이면 적힌 그대로.
-    function mergeNumberedSubjectNames(names) {
+    function mergeNumberedSubjectNames(names, members) {
       const merged = [];
       const groups = {};
 
@@ -861,6 +870,7 @@
         groups[key].names.push(String(name).trim());
       });
 
+      if (members) merged.forEach(function(item) { members.push(item.type === 'numbered' ? item.names : [item.value]); });
       return merged.map(function(item) {
         if (item.type !== 'numbered') return item.value;
         if (item.names.length === 1) return item.names[0];
@@ -978,14 +988,17 @@
         box.style.width = boxW + 'px';
 
         // 과목명 (다중 값 처리)
-        const names = splitSubjectNames(subj.name);
+        const members = [];
+        const names = splitSubjectNames(subj.name, members);
         let nameHtml = '';
         if (names.length === 0) {
           nameHtml = '';
         } else {
           // 각 이름을 .name-part로 감쌈 → flex-wrap이 좌우 / 위아래 자동 처리
-          nameHtml = names.map(function(n) {
-            return '<span class="name-part">' + escapeHtml(n) + '</span>';
+          // 묶인 이름('2D모션 1~2')은 든 과목이 모두 대면 수업일 때만 파란색
+          nameHtml = names.map(function(n, i) {
+            const offline = (members[i] || []).length > 0 && members[i].every(function(m) { return offlineSubjectNames[nameKey(m)]; });
+            return '<span class="name-part' + (offline ? ' offline' : '') + '">' + escapeHtml(n) + '</span>';
           }).join('');
         }
         const nameDiv = document.createElement('div');

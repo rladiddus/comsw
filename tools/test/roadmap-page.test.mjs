@@ -14,6 +14,11 @@ for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
     assert.deepEqual(split("캐드 1~2"), ["캐드 1~2"], "하나면 적힌 그대로");
     assert.deepEqual(split("CG5"), ["CG5"]);
     assert.deepEqual(split("AI포토샵, AI일러스트"), ["AI포토샵", "AI일러스트"]);
+    const members = [];
+    split("2D모션1, 2D모션2, AI영상기획", members);
+    assert.deepEqual(members, [["2D모션1", "2D모션2"], ["AI영상기획"]], "보이는 이름마다 든 과목(대면 수업 색칠용)");
+    assert.ok(html.includes(".name-part.offline { color: var(--roadmap-blue); }"));
+    assert.ok(html.includes("normalizeText(values[27]) === '1'"));
   });
   test(`${page}: 학과 이름을 누르면 나오는 표는 학과 커리큘럼 페이지와 같은 과목(학과 구성 기준, 로드맵 단계 이름으로 찾지 않음)`, async () => {
     const pick = (name) => html.match(new RegExp(`    (?:async )?function ${name}\\([\\s\\S]*?\\n    }\\n`))[0];

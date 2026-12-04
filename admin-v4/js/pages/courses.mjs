@@ -135,7 +135,12 @@ export async function render({ main, params = [] }) {
       const offBox = h("input", { type: "checkbox", checked: !!s.is_offline, onchange: async () => {
         const on = offBox.checked;
         offBox.disabled = true;
-        try { await data.call("comsw_v4_set_offline", { p_subject: s.id, p_on: on }); s.is_offline = on; popMsg.replaceChildren(); }
+        try { await data.call("comsw_v4_set_offline", { p_subject: s.id, p_on: on }); s.is_offline = on; popMsg.replaceChildren();
+          // 학과 구성 목록의 그 과목 '대면' 표시만 맞춤(전체를 다시 그리면 저장 안 한 칸 수정이 사라짐)
+          for (const chip of main.querySelectorAll(".dept-name .subject-chip")) if (chip.textContent === s.name) {
+            chip.parentElement.querySelector(".pill.offline")?.remove();
+            if (on) chip.parentElement.append(pill("대면", "offline"));
+          } }
         catch (e) { offBox.checked = !on; popMsg.replaceChildren(note(e.message || String(e))); }
         finally { offBox.disabled = false; }
       } });

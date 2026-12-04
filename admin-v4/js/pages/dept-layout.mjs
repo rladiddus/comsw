@@ -3,7 +3,7 @@
 // 과정내용: 직접 쓰거나 [AI 정리](체크한 과목만, 과목마다 고른 2·3·4줄로). 비어 있으면 공통 4단계로 먼저 채워 둔다.
 // 바꾸면 떠 있는 창 [임시 저장]/[사이트 적용]. 과목 정보는 모든 학과가 같이 쓴다.
 import * as data from "../data.mjs";
-import { h, box, note, fail, busy } from "../ui.mjs";
+import { h, box, note, fail, busy, pill } from "../ui.mjs";
 import { track } from "../changes.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
 
@@ -123,7 +123,7 @@ export function deptLayout(dept, ordered, allSubjects, { cat, reload, stepPill, 
       },
       // 손잡이를 잡았을 때만 끌 수 있게(칸 안 글자 고르기와 겹치지 않게)
       h("span", { class: "drag-handle", title: "끌어서 순서 바꾸기", onmousedown: () => { row.draggable = true; }, onmouseup: () => { row.draggable = false; } }, "⠿", h("span", { class: "muted" }, ` ${i + 1}`)),
-      h("div", { class: "dept-name" }, h("button", { type: "button", class: "subject-chip", onclick: () => openSubject(s.id) }, s.name), stepPill(s)),
+      h("div", { class: "dept-name" }, h("button", { type: "button", class: "subject-chip", onclick: () => openSubject(s.id) }, s.name), stepPill(s), s.is_offline ? pill("대면", "offline") : null),
       h("label", { class: "dept-dur" }, h("input", { type: "number", min: "0", step: "1", value: months(f.duration), "aria-label": `${s.name} 기간(개월)`,
         oninput: (e) => { f.duration = e.target.value === "" ? "" : `${e.target.value}개월`; } }), " 개월"),
       h("div", { class: "dept-text" },

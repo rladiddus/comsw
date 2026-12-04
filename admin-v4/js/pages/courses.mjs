@@ -54,17 +54,21 @@ export async function render({ main, params = [] }) {
       return pill(st.label, st.kind);
     };
 
-    // 선수강 후보: 로드맵에서 이 과목보다 앞 단계의 과목(로드맵이 없는 학과는 학과·과목 순서).
+    // 선수강 후보: 로드맵에서 이 과목보다 앞에 놓인 과목(앞 단계 + 같은 단계에서 앞에 놓인 과목, 로드맵이 없는 학과는 학과·과목 순서).
+    // 단계 안 순서는 홈페이지 로드맵과 같게 sort_order(없으면 맨 뒤) → 이름.
     // 학과 탭에서 열면 그 학과만, 전체 과목에서 열면 과목이 든 학과 모두.
+    const nameOfId = (id) => subjects.find((s) => s.id === id)?.name ?? "";
     const earlierOf = (id, deptId) => {
       const out = [];
       for (const d of deptId ? [deptId] : cat.links.filter((l) => l.subject_id === id).map((l) => l.department_id)) {
         const t = rm.tracks.find((x) => x.department_id === d);
         const seq = t
-          ? rm.steps.filter((x) => x.track_id === t.id).sort((a, b) => a.position - b.position).map((st) => rm.links.filter((l) => l.step_id === st.id).map((l) => l.subject_id))
-          : deptOrder(cat.links.filter((l) => l.department_id === d), subjects).map((x) => [x.id]);
-        const at = seq.findIndex((g) => g.includes(id));
-        if (at > 0) for (const x of seq.slice(0, at).flat()) if (!out.includes(x)) out.push(x);
+          ? rm.steps.filter((x) => x.track_id === t.id).sort((a, b) => a.position - b.position).flatMap((st) => rm.links.filter((l) => l.step_id === st.id)
+              .sort((a, b) => (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity) || (nameOfId(a.subject_id)).localeCompare(nameOfId(b.subject_id)))
+              .map((l) => l.subject_id))
+          : deptOrder(cat.links.filter((l) => l.department_id === d), subjects).map((x) => x.id);
+        const at = seq.indexOf(id);
+        if (at > 0) for (const x of seq.slice(0, at)) if (!out.includes(x)) out.push(x);
       }
       return out.map((x) => subjects.find((s) => s.id === x)).filter(Boolean);
     };

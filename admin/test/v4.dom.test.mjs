@@ -2144,11 +2144,11 @@ test("선수강 과목: 학과 탭 과목 팝업 [선수강 과목 추가] → �
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const fake = db();
   const local = fakeSupabase({
-    subjects: [{ id: "s1", name: "캐드1", sort_order: 0 }, { id: "s2", name: "캐드2", sort_order: 1 }, { id: "s3", name: "아트 드로잉", sort_order: 2 }, { id: "s4", name: "레빗", sort_order: 3 }],
-    subject_departments: [{ subject_id: "s1", department_id: "d1" }, { subject_id: "s2", department_id: "d1" }, { subject_id: "s4", department_id: "d1" }, { subject_id: "s3", department_id: "d2" }],
+    subjects: [{ id: "s1", name: "캐드1", sort_order: 0 }, { id: "s2", name: "캐드2", sort_order: 1 }, { id: "s3", name: "아트 드로잉", sort_order: 2 }, { id: "s4", name: "레빗", sort_order: 3 }, { id: "s5", name: "스케치업", sort_order: 4 }],
+    subject_departments: [{ subject_id: "s1", department_id: "d1" }, { subject_id: "s2", department_id: "d1" }, { subject_id: "s4", department_id: "d1" }, { subject_id: "s5", department_id: "d1" }, { subject_id: "s3", department_id: "d2" }],
     roadmap_tracks: [{ id: "t1", department_id: "d1" }],
     roadmap_steps: [{ id: "st1", track_id: "t1", position: 1 }, { id: "st2", track_id: "t1", position: 2 }, { id: "st3", track_id: "t1", position: 3 }],
-    roadmap_step_subjects: [{ step_id: "st1", subject_id: "s2" }, { step_id: "st2", subject_id: "s1" }, { step_id: "st3", subject_id: "s4" }],
+    roadmap_step_subjects: [{ step_id: "st1", subject_id: "s2" }, { step_id: "st2", subject_id: "s1", sort_order: 2 }, { step_id: "st2", subject_id: "s4", sort_order: 1 }, { step_id: "st3", subject_id: "s5" }],
     subject_prerequisites: [],
   });
   const from = fake.from.bind(fake);
@@ -2164,7 +2164,7 @@ test("선수강 과목: 학과 탭 과목 팝업 [선수강 과목 추가] → �
   const picker = [...document.querySelectorAll("dialog.modal")].at(-1);
   assert.match(picker.textContent, /캐드1 선수강 과목 고르기/);
   const names = [...picker.querySelectorAll("tr.pick")].map((tr) => tr.children[1].textContent);
-  assert.deepEqual(names, ["캐드2"], "로드맵에서 캐드1보다 앞 단계 과목만(뒤의 레빗·다른 학과 과목은 없음)");
+  assert.deepEqual(names, ["캐드2", "레빗"], "앞 단계 + 같은 단계에서 앞에 놓인 과목(뒤 단계 스케치업·다른 학과 과목은 없음)");
   picker.querySelector("tr.pick").click();
   [...picker.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
   await flush();

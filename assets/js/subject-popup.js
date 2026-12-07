@@ -46,7 +46,7 @@
     + '.sp-noimg{font-size:16px;color:#aaa;font-weight:500;pointer-events:none}'
     + '.sp-label{font-size:26px;font-weight:800;margin-bottom:10px;color:#111}'
     + '.sp-line{width:100%;height:3px;background:#ff512f;border-radius:2px;margin-bottom:14px}'
-    + '.sp-text{font-size:18px;color:#555;line-height:1.6;word-break:keep-all;font-weight:500;white-space:pre-line}'
+    + '.sp-text{font-size:23px;color:#555;line-height:1.6;word-break:keep-all;font-weight:500;white-space:pre-line}'
     + '.sp-foot{padding-top:24px;margin-top:20px;font-size:20px;font-weight:300;color:#777;letter-spacing:.5px}'
     + '.sp-dots{position:absolute;bottom:3.5%;left:56.7%;transform:translateX(-50%);display:flex;gap:10px;z-index:20}'
     + '.sp-dot{width:8px;height:8px;border-radius:50%;background:rgba(0,0,0,.2);cursor:pointer;border:0;padding:0}'

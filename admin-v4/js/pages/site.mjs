@@ -33,6 +33,7 @@ export async function render({ main }) {
         view = [tabs([["pc", "PC"], ["tablet", "태블릿"]], state.device, (dv) => { if (!canSwitch()) return; state.device = dv; draw(); }, "chips"), h("div", { style: "height:14px" }),
           tablet ? note("태블릿 홈페이지(index_tablet)에만 나옵니다. 사용 중인 항목이 하나도 없으면 태블릿에서도 PC 메인 항목이 나옵니다.") : null,
           listEditor(clone(base), { url: "url", text: "caption", textLabel: "문구", kind: tablet ? "태블릿 메인 이미지·영상" : "메인 이미지·영상", video: true,
+            copyFrom: tablet ? mm.map((m) => ({ url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false })) : null,
             tracked: (items, redraw) => trackTab(tablet ? "main_tablet" : "main", tablet ? "태블릿 메인 화면" : "메인 화면", base, () => items, (x) => { items.splice(0, items.length, ...x); redraw(); }, (x) => ({ items: x })) })];
       } else if (state.tab === "loading") {
         const base = loading.map((l) => ({ id: l.id, image_url: l.image_url, text: l.text ?? "", is_active: l.is_active !== false, font_family: l.font_family, font_size: l.font_size, font_weight: l.font_weight }));
@@ -102,7 +103,7 @@ function editPopup(title, fields, values, onOk, { small = false } = {}) {
 }
 
 // 메인·로딩: 항목 카드(이미지·문구·사용) + [수정] 팝업, [빼기], [+ 항목]. 순서는 상관없음. 오른쪽은 고른 항목 미리보기.
-function listEditor(items, { url, text, textLabel, kind, video = false, tracked }) {
+function listEditor(items, { url, text, textLabel, kind, video = false, tracked, copyFrom = null }) {
   let sel = 0;
   const listEl = h("div", { class: "site-cards" });
   const prev = h("div");
@@ -135,7 +136,12 @@ function listEditor(items, { url, text, textLabel, kind, video = false, tracked 
         items.push({ [url]: "", [text]: "", is_active: true });
         sel = items.length - 1; drawList(); showPrev();
         edit(items.length - 1, true);
-      } }, "+ 항목"))),
+      } }, "+ 항목"),
+      // 태블릿: PC 메인 항목을 새 항목으로 복사(저장은 오른쪽 아래 [사이트 적용])
+      copyFrom ? h("button", { type: "button", class: "btn", onclick: () => {
+        items.push(...clone(copyFrom));
+        sel = 0; drawList(); showPrev(); check();
+      } }, "PC 항목 가져오기") : null)),
     box("미리보기", prev))];
 }
 

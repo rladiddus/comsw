@@ -1344,4 +1344,5 @@
 - 2026-12-04 (V4) 학과·과목 학과 구성 목록에서 대면 수업 과목 이름 옆(단계 표시 다음)에 "대면" 표시. 팝업에서 체크·해제하면 그 행 표시만 바로 바뀜(목록 전체를 다시 그리지 않아 저장 안 한 칸 수정 유지).
 - 2026-12-04 (공개 사이트) 로드맵 대면 파란색 고침: 로드맵 칸에 합친 이름(AI에이전트 1~2)만 있고 실제 과목은 AI에이전트 1·2라 못 찾던 것 → 그 이름의 과목이 없으면 번호마다 과목(공백 있/없 둘 다)을 찾아 모두 대면이면 파랑(roadmap.html·roadmap_tablet.html isOfflineName).
 - 2026-12-07 (공개 사이트) 로드맵 과목 팝업 단계별 설명 글씨(.sp-text) 18px → 23px(1920 기준, 화면 크기에 맞춰 함께 줄어듦). subject-popup.js v=11.
-- 2026-12-07 (V4·공개 사이트) 태블릿 메인 화면: 사이트 편집 > 메인 화면에 [PC]/[태블릿] 선택. 태블릿 항목은 새 표 main_media_tablet, 저장은 comsw_v4_save_site('main_tablet')(원래 함수는 comsw_private.comsw_v4_save_site_before_tablet으로 옮겨 나머지 탭 그대로), 공개 자료 새 시트 '메인 페이지_태블릿'(A 주소·B 문구·C 사용). index_tablet.html은 이 시트에 사용 중인 항목이 있으면 그것, 없으면 PC 메인. 사용방법 추가. **운영 SQL 필요: supabase/migrations/20261207010000_v4_main_tablet.sql(사용자가 실행).**
+- 2026-12-07 (V4·공개 사이트) 태블릿 메인 화면: 사이트 편집 > 메인 화면에 [PC]/[태블릿] 선택. 태블릿 항목은 새 표 main_media_tablet, 저장은 comsw_v4_save_site('main_tablet')(원래 함수는 comsw_private.comsw_v4_save_site_before_tablet으로 옮겨 나머지 탭 그대로), 공개 자료 새 시트 '메인 페이지_태블릿'(A 주소·B 문구·C 사용). index_tablet.html은 이 시트에 사용 중인 항목이 있으면 그것, 없으면 PC 메인. 사용방법 추가. 운영 SQL supabase/migrations/20261207010000_v4_main_tablet.sql 사용자가 실행함.
+- 2026-12-07 (V4) 태블릿 메인 목록이 처음엔 비어 있어 지금 보이는 이미지(PC 것)가 안 보임 → 태블릿 쪽에 [PC 항목 가져오기] 버튼(PC 항목을 새 항목으로 복사, [사이트 적용]으로 저장). 사용방법 추가.

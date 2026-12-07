@@ -439,12 +439,23 @@
       return escapeHtml(text || '').replace(/\n/g, '<br>');
     }
 
-    // 태블릿 메인(2026-12-07): '메인 페이지_태블릿' 시트에 사용 중인 항목이 있으면 그것, 없으면(또는 못 읽으면) PC 메인 항목.
+    // 태블릿 메인(2026-12-07): '메인 페이지_태블릿' 시트에 사용 중인 항목이 있으면 그것,
+    // 없으면(또는 못 읽으면) 예전처럼 고정 Drive 이미지 3장(섞어서) + "메인 페이지" 첫 줄 문구.
+    // 고정 3장은 관리 화면(admin-v4/js/pages/site.mjs TABLET_DEFAULT)에도 같은 주소로 있다.
+    const TABLET_DEFAULT_IMGS = [
+        'https://lh3.googleusercontent.com/d/1tEaMmqNSpCQEBau_K0QeHp4Emcp1RgyC=w1920',
+        'https://lh3.googleusercontent.com/d/1c8PeBprYCJUka6DWQ1SRF4tUY7UbxmI0=w1920',
+        'https://lh3.googleusercontent.com/d/1d3rV1XPZxZUENI4OkJ2cu1jAv_lcNPwD=w1920'
+    ];
     async function getCheckedMediaFromSupabase() {
       let tabletRows = [];
       try { tabletRows = await window.ComswSupabase.fetchSheetRows('메인 페이지_태블릿'); } catch (e) { tabletRows = []; }
       const tabletMedia = mediaFromRows(tabletRows || []);
-      return tabletMedia.length ? tabletMedia : mediaFromRows(await getMainRows());
+      if (tabletMedia.length) return tabletMedia;
+      let captionText = '';
+      try { const rows = await getMainRows(); captionText = rows && rows.length ? normalizeText(getRawValues(rows[0])[1]) : ''; } catch (e) { captionText = ''; }
+      return TABLET_DEFAULT_IMGS.slice().sort(function() { return Math.random() - 0.5; })
+        .map(function(url) { return { url: url, type: 'image', captionHtml: captionTextToHtml(captionText) }; });
     }
 
     function mediaFromRows(rows) {
@@ -650,30 +661,11 @@
           markLoadingStep('loadingContent');
         });
       
-      // 태블릿: Supabase 미디어 대신 Drive 폴더 이미지 고정 사용
-      // "메인 페이지" 시트 B2 문구를 캡션으로 표시
-      (function() {
-        var driveImgs = [
-          'https://lh3.googleusercontent.com/d/1tEaMmqNSpCQEBau_K0QeHp4Emcp1RgyC=w1920',
-          'https://lh3.googleusercontent.com/d/1c8PeBprYCJUka6DWQ1SRF4tUY7UbxmI0=w1920',
-          'https://lh3.googleusercontent.com/d/1d3rV1XPZxZUENI4OkJ2cu1jAv_lcNPwD=w1920'
-        ];
-        driveImgs.sort(function() { return Math.random() - 0.5; });
-        getMainRows()
-          .then(function(rows) {
-            var captionText = (rows && rows.length > 0)
-              ? normalizeText(getRawValues(rows[0])[1])
-              : '';
-            onMediaLoaded(driveImgs.map(function(url) {
-              return { url: url, type: 'image', captionHtml: captionTextToHtml(captionText) };
-            }));
-          })
-          .catch(function() {
-            onMediaLoaded(driveImgs.map(function(url) {
-              return { url: url, type: 'image', captionHtml: '' };
-            }));
-          });
-      })();
+      getCheckedMediaFromSupabase()
+        .then(onMediaLoaded)
+        .catch(function() {
+          onMediaLoaded(TABLET_DEFAULT_IMGS.map(function(url) { return { url: url, type: 'image', captionHtml: '' }; }));
+        });
       
       getMenuListFromSupabase()
         .then(onMenuLoaded)

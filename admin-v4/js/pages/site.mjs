@@ -7,6 +7,12 @@ import { track, check, canSwitch } from "../changes.mjs";
 
 let state = { tab: "main", dept: null, device: "pc" };
 const clone = (x) => JSON.parse(JSON.stringify(x));
+// 태블릿 메인을 따로 정하기 전 태블릿 홈페이지가 보여 주는 고정 이미지(index_tablet.html TABLET_DEFAULT_IMGS와 같은 주소)
+const TABLET_DEFAULT = [
+  "https://lh3.googleusercontent.com/d/1tEaMmqNSpCQEBau_K0QeHp4Emcp1RgyC=w1920",
+  "https://lh3.googleusercontent.com/d/1c8PeBprYCJUka6DWQ1SRF4tUY7UbxmI0=w1920",
+  "https://lh3.googleusercontent.com/d/1d3rV1XPZxZUENI4OkJ2cu1jAv_lcNPwD=w1920",
+];
 
 export async function render({ main }) {
   main.replaceChildren(head("사이트 편집", "메인 화면, 학과 대표 화면, 로딩 화면, 하단 메뉴를 고치고 미리 봅니다. 바꾸면 오른쪽 아래 창에서 그 탭만 반영합니다."));
@@ -29,12 +35,13 @@ export async function render({ main }) {
       if (state.tab === "main") {
         // PC / 태블릿 따로(태블릿은 저장 함수 p_tab 'main_tablet'). 태블릿에 사용 중인 항목이 없으면 홈페이지 태블릿은 PC 것을 씀.
         const tablet = state.device === "tablet";
-        // 태블릿 목록이 비어 있으면 지금 태블릿 홈페이지에 나오는 PC 항목을 그대로 보여 줌(id 없음 → 고쳐서 적용하면 태블릿 것으로 새로 저장)
-        const usesPc = tablet && !mmTablet.length;
-        const base = (tablet && !usesPc ? mmTablet : mm).map((m) => ({ id: usesPc ? undefined : m.id, url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false }));
+        // 태블릿 목록이 비어 있으면 지금 태블릿 홈페이지에 나오는 고정 이미지 3장(문구는 PC 첫 항목)을 보여 줌(id 없음 → 고쳐서 적용하면 태블릿 것으로 새로 저장)
+        const usesDefault = tablet && !mmTablet.length;
+        const base = usesDefault ? TABLET_DEFAULT.map((url) => ({ url, caption: mm[0]?.caption ?? "", is_active: true }))
+          : (tablet ? mmTablet : mm).map((m) => ({ id: m.id, url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false }));
         view = [tabs([["pc", "PC"], ["tablet", "태블릿"]], state.device, (dv) => { if (!canSwitch()) return; state.device = dv; draw(); }, "chips"), h("div", { style: "height:14px" }),
-          tablet ? note(usesPc ? "지금 태블릿 홈페이지에는 PC 메인 항목이 그대로 나옵니다(아래). 여기서 고쳐 [사이트 적용]하면 그때부터 태블릿만 따로 쓰고, PC를 고쳐도 태블릿은 안 바뀝니다."
-            : "태블릿 홈페이지(index_tablet)에만 나옵니다. 사용 중인 항목이 하나도 없으면 태블릿에서도 PC 메인 항목이 나옵니다.") : null,
+          tablet ? note(usesDefault ? "지금 태블릿 홈페이지에 나오는 기본 이미지 3장입니다(문구는 PC 메인 첫 항목). 고쳐서 [사이트 적용]하면 그때부터 이 목록을 씁니다."
+            : "태블릿 홈페이지(index_tablet)에만 나옵니다. 사용 중인 항목이 하나도 없으면 기본 이미지 3장이 나옵니다.") : null,
           listEditor(clone(base), { url: "url", text: "caption", textLabel: "문구", kind: tablet ? "태블릿 메인 이미지·영상" : "메인 이미지·영상", video: true,
             tracked: (items, redraw) => trackTab(tablet ? "main_tablet" : "main", tablet ? "태블릿 메인 화면" : "메인 화면", base, () => items, (x) => { items.splice(0, items.length, ...x); redraw(); }, (x) => ({ items: x })) })];
       } else if (state.tab === "loading") {

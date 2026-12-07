@@ -2256,3 +2256,36 @@ test("대면 수업(2026-12-04): 과목 팝업 제목 옆 [대면수업] 체크 
   assert.equal(box().checked, true, "다시 열어도 체크");
   assert.equal(badge(), "대면");
 });
+
+test("사이트 편집 메인 화면(2026-12-07): [PC]/[태블릿] 따로, 태블릿은 main_tablet으로 저장", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const extra = {
+    main_media: [{ id: "P1", url: "https://img/pc.jpg", caption: "PC 문구", is_active: true, sort_order: 0 }],
+    main_media_tablet: [{ id: "T1", url: "https://img/tab.jpg", caption: "태블릿 문구", is_active: true, sort_order: 0 }],
+  };
+  const local = fakeSupabase({ ...extra });
+  const from0 = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? local.from(t) : from0(t));
+  const calls = [];
+  fake.rpc = async (name, args) => { calls.push([name, args]); return { data: name === "comsw_v4_unpublished" ? false : null, error: null }; };
+  const main = await open("site", undefined, fake);
+  await flush();
+  [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "메인 화면").click(); // 앞 테스트가 다른 탭을 남겨 둘 수 있음
+  [...main.querySelectorAll(".chips button")].find((b) => b.textContent === "PC").click();
+  assert.match(main.textContent, /PC 문구/);
+  assert.doesNotMatch(main.textContent, /태블릿 문구/);
+  [...main.querySelectorAll(".chips button")].find((b) => b.textContent === "태블릿").click();
+  assert.match(main.textContent, /태블릿 문구/);
+  assert.doesNotMatch(main.textContent, /PC 문구/);
+  [...main.querySelectorAll("button")].find((b) => b.textContent === "수정").click();
+  const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
+  type(dlg.querySelector("textarea[aria-label='문구']"), "태블릿 새 문구");
+  [...dlg.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
+  await flush();
+  barBtn("사이트 적용").click();
+  await flush();
+  const save = calls.find(([n]) => n === "comsw_v4_save_site");
+  assert.equal(save[1].p_tab, "main_tablet");
+  assert.deepEqual(save[1].p.items.map((x) => [x.id, x.caption]), [["T1", "태블릿 새 문구"]]);
+});

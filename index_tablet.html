@@ -439,8 +439,15 @@
       return escapeHtml(text || '').replace(/\n/g, '<br>');
     }
 
+    // 태블릿 메인(2026-12-07): '메인 페이지_태블릿' 시트에 사용 중인 항목이 있으면 그것, 없으면(또는 못 읽으면) PC 메인 항목.
     async function getCheckedMediaFromSupabase() {
-      const rows = await getMainRows();
+      let tabletRows = [];
+      try { tabletRows = await window.ComswSupabase.fetchSheetRows('메인 페이지_태블릿'); } catch (e) { tabletRows = []; }
+      const tabletMedia = mediaFromRows(tabletRows || []);
+      return tabletMedia.length ? tabletMedia : mediaFromRows(await getMainRows());
+    }
+
+    function mediaFromRows(rows) {
       return rows.map(function(row) {
         const values = getRawValues(row);
         const url = normalizeText(values[0]);

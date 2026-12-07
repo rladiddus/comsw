@@ -213,3 +213,16 @@ test("하단 메뉴 순서: 0은 첫 번째(비었을 때만 맨 뒤), 다른 �
   const shown = left.sort((a, b) => b.o - a.o).map((x) => x.n).reverse(); // row-reverse
   assert.deepEqual(shown, ["로드맵", "강사님 커리큘럼", "순서 없음"], "로드맵(0)이 맨 왼쪽");
 });
+
+test("index_tablet.html: 태블릿 메인 시트에 사용 중인 항목이 있으면 그것, 없으면 PC 메인(2026-12-07)", async () => {
+  const html = readFileSync(new URL("../../index_tablet.html", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const pick = (name) => html.match(new RegExp(`    (?:async )?function ${name}\\([\\s\\S]*?\\n    }\\n`))[0];
+  const make = (tabletRows) => new Function("window", "getMainRows", "getRawValues", "normalizeText", "truthyCell", "convertDriveUrl", "detectMediaTypeForIndex", "captionTextToHtml",
+    `${pick("getCheckedMediaFromSupabase")}${pick("mediaFromRows")}return getCheckedMediaFromSupabase;`)(
+    { ComswSupabase: { fetchSheetRows: async (s) => { assert.equal(s, "메인 페이지_태블릿"); if (tabletRows instanceof Error) throw tabletRows; return tabletRows; } } },
+    async () => [{ values: ["https://pc.jpg", "PC", "true"] }],
+    (r) => r.values, (v) => String(v ?? "").trim(), (v) => String(v) === "true", (u) => u, () => "image", (t) => t);
+  assert.deepEqual((await make([{ values: ["https://tab.jpg", "T", "true"] }])()).map((m) => m.url), ["https://tab.jpg"]);
+  assert.deepEqual((await make([{ values: ["https://tab.jpg", "T", "false"] }])()).map((m) => m.url), ["https://pc.jpg"], "사용 중 없음 → PC");
+  assert.deepEqual((await make(new Error("x"))()).map((m) => m.url), ["https://pc.jpg"], "못 읽으면 PC");
+});

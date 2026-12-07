@@ -58,6 +58,8 @@ export const applicationCounts = async () => {
   return new Map((data ?? []).map((r) => [r.id, Number(r.applied ?? 0)]));
 };
 export const mainMedia = () => all("main_media", (q) => q.order("sort_order", { nullsFirst: false }));
+// 태블릿 메인(20261207010000). SQL 전이면 빈 목록.
+export const mainMediaTablet = () => all("main_media_tablet", (q) => q.order("sort_order", { nullsFirst: false })).catch(() => []);
 export const loadingItems = () => all("loading_items", (q) => q.order("sort_order", { nullsFirst: false }));
 export const menus = () => all("menus", (q) => q.order("sort_order", { nullsFirst: false }));
 export const settings = () => all("site_settings");

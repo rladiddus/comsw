@@ -5,7 +5,7 @@ import * as data from "../data.mjs";
 import { h, head, box, tabs, pill, media, fill, empty, note, publishBanner, modal, toggleSwitch, pickImage } from "../ui.mjs";
 import { track, check, canSwitch } from "../changes.mjs";
 
-let state = { tab: "main", dept: null };
+let state = { tab: "main", dept: null, device: "pc" };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export async function render({ main }) {
@@ -13,7 +13,7 @@ export async function render({ main }) {
   const body = h("div");
   main.append(body);
   await fill(body, async () => {
-    const [mm, depts, loading, menus] = await Promise.all([data.mainMedia(), data.all("departments", (q) => q.order("sort_order", { nullsFirst: false })), data.loadingItems(), data.menus()]);
+    const [mm, mmTablet, depts, loading, menus] = await Promise.all([data.mainMedia(), data.mainMediaTablet(), data.all("departments", (q) => q.order("sort_order", { nullsFirst: false })), data.loadingItems(), data.menus()]);
     const msg = h("div");
     const out = h("div");
     const banner = await publishBanner(data.unpublished);
@@ -27,9 +27,13 @@ export async function render({ main }) {
     const draw = () => {
       let view;
       if (state.tab === "main") {
-        const base = mm.map((m) => ({ id: m.id, url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false }));
-        view = listEditor(clone(base), { url: "url", text: "caption", textLabel: "문구", kind: "메인 이미지·영상", video: true,
-          tracked: (items, redraw) => trackTab("main", "메인 화면", base, () => items, (x) => { items.splice(0, items.length, ...x); redraw(); }, (x) => ({ items: x })) });
+        // PC / 태블릿 따로(태블릿은 저장 함수 p_tab 'main_tablet'). 태블릿에 사용 중인 항목이 없으면 홈페이지 태블릿은 PC 것을 씀.
+        const tablet = state.device === "tablet";
+        const base = (tablet ? mmTablet : mm).map((m) => ({ id: m.id, url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false }));
+        view = [tabs([["pc", "PC"], ["tablet", "태블릿"]], state.device, (dv) => { if (!canSwitch()) return; state.device = dv; draw(); }, "chips"), h("div", { style: "height:14px" }),
+          tablet ? note("태블릿 홈페이지(index_tablet)에만 나옵니다. 사용 중인 항목이 하나도 없으면 태블릿에서도 PC 메인 항목이 나옵니다.") : null,
+          listEditor(clone(base), { url: "url", text: "caption", textLabel: "문구", kind: tablet ? "태블릿 메인 이미지·영상" : "메인 이미지·영상", video: true,
+            tracked: (items, redraw) => trackTab(tablet ? "main_tablet" : "main", tablet ? "태블릿 메인 화면" : "메인 화면", base, () => items, (x) => { items.splice(0, items.length, ...x); redraw(); }, (x) => ({ items: x })) })];
       } else if (state.tab === "loading") {
         const base = loading.map((l) => ({ id: l.id, image_url: l.image_url, text: l.text ?? "", is_active: l.is_active !== false, font_family: l.font_family, font_size: l.font_size, font_weight: l.font_weight }));
         view = listEditor(clone(base), { url: "image_url", text: "text", textLabel: "로딩 문구", kind: "로딩 이미지",
@@ -66,7 +70,7 @@ export async function render({ main }) {
       } else {
         view = [menuEditor(menus, trackTab, () => render({ main }))];
       }
-      out.replaceChildren(banner, msg, tabs([["main", "메인 화면"], ["dept", "학과 대표 화면"], ["loading", "로딩 화면"], ["menu", "하단 메뉴"]], state.tab, (t) => { if (!canSwitch()) return; state.tab = t; msg.replaceChildren(); draw(); }), ...[view].flat());
+      out.replaceChildren(banner, msg, tabs([["main", "메인 화면"], ["dept", "학과 대표 화면"], ["loading", "로딩 화면"], ["menu", "하단 메뉴"]], state.tab, (t) => { if (!canSwitch()) return; state.tab = t; msg.replaceChildren(); draw(); }), ...[view].flat(Infinity).filter(Boolean));
     };
     draw();
     return out;

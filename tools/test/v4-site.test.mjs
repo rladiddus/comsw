@@ -72,3 +72,22 @@ test("선생님은 사이트·특강·방학 특강을 저장할 수 없다", as
   await assert.rejects(db.query(`select comsw_v4_save_seminar(null, '{"title":"x"}'::jsonb)`), /권한/);
   await assert.rejects(db.query(`select comsw_v4_save_vacation(null, 'x', '{}'::uuid[], false)`), /권한/);
 });
+
+test("태블릿 메인(20261207010000): PC 메인과 따로 저장·공개, 서로 안 지움, 선생님은 못 함", async () => {
+  const { db, m1 } = await setup();
+  await db.query(`select comsw_v4_save_site('main_tablet', $1::jsonb)`, [JSON.stringify({ items: [{ url: "https://a/t1.jpg", caption: "태블릿", is_active: true }, { url: "https://a/t2.jpg", caption: "", is_active: false }] })]);
+  let rows = await latest(db);
+  assert.deepEqual(sheet(rows, "메인 페이지_태블릿"), [["https://a/t1.jpg", "태블릿", "true"], ["https://a/t2.jpg", "", "false"]]);
+  assert.ok(sheet(rows, "메인 페이지").some((v) => v[0] === "https://a/1.mp4"), "PC 메인 그대로");
+  await assert.rejects(db.query(`select comsw_v4_save_site('main_tablet', $1::jsonb)`, [JSON.stringify({ items: [{ url: "javascript:x" }] })]), /http\(s\)/);
+  await db.query(`select comsw_v4_save_site('main', $1::jsonb)`, [JSON.stringify({ items: [{ id: m1, url: "https://a/1.mp4", caption: "하나", is_active: true }] })]);
+  rows = await latest(db);
+  assert.equal(sheet(rows, "메인 페이지_태블릿").length, 2, "PC 저장이 태블릿을 지우지 않음");
+  await as(db, null);
+  const t = (await db.query(`select id from main_media_tablet order by sort_order`)).rows;
+  await as(db, "authenticated", HEAD);
+  await db.query(`select comsw_v4_save_site('main_tablet', $1::jsonb)`, [JSON.stringify({ items: [{ id: t[1].id, url: "https://a/t2.jpg", caption: "둘", is_active: true }] })]);
+  assert.deepEqual(sheet(await latest(db), "메인 페이지_태블릿"), [["https://a/t2.jpg", "둘", "true"]], "빠진 것만 지움");
+  await as(db, "authenticated", TEACHER);
+  await assert.rejects(db.query(`select comsw_v4_save_site('main_tablet', '{"items":[]}'::jsonb)`), /권한/);
+});

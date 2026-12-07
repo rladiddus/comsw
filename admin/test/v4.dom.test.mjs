@@ -2275,7 +2275,6 @@ test("사이트 편집 메인 화면(2026-12-07): [PC]/[태블릿] 따로, 태�
   [...main.querySelectorAll(".chips button")].find((b) => b.textContent === "PC").click();
   assert.match(main.textContent, /PC 문구/);
   assert.doesNotMatch(main.textContent, /태블릿 문구/);
-  assert.ok(![...main.querySelectorAll("button")].some((b) => b.textContent === "PC 항목 가져오기"), "PC에는 가져오기 없음");
   [...main.querySelectorAll(".chips button")].find((b) => b.textContent === "태블릿").click();
   assert.match(main.textContent, /태블릿 문구/);
   assert.doesNotMatch(main.textContent, /PC 문구/);
@@ -2283,12 +2282,38 @@ test("사이트 편집 메인 화면(2026-12-07): [PC]/[태블릿] 따로, 태�
   const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
   type(dlg.querySelector("textarea[aria-label='문구']"), "태블릿 새 문구");
   [...dlg.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
-  [...main.querySelectorAll("button")].find((b) => b.textContent === "PC 항목 가져오기").click(); // PC 항목을 새 항목으로 복사
-  assert.match(main.textContent, /PC 문구/);
   await flush();
   barBtn("사이트 적용").click();
   await flush();
   const save = calls.find(([n]) => n === "comsw_v4_save_site");
   assert.equal(save[1].p_tab, "main_tablet");
-  assert.deepEqual(save[1].p.items.map((x) => [x.id, x.caption]), [["T1", "태블릿 새 문구"], [undefined, "PC 문구"]]);
+  assert.deepEqual(save[1].p.items.map((x) => [x.id, x.caption]), [["T1", "태블릿 새 문구"]]);
+});
+
+test("사이트 편집 태블릿 메인이 비어 있으면 지금 태블릿에 나오는 PC 항목을 보여 주고, 고쳐 적용하면 새 항목으로 저장", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const extra = { main_media: [{ id: "P1", url: "https://img/pc.jpg", caption: "PC 문구", is_active: true, sort_order: 0 }], main_media_tablet: [] };
+  const local = fakeSupabase({ ...extra });
+  const from0 = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? local.from(t) : from0(t));
+  const calls = [];
+  fake.rpc = async (name, args) => { calls.push([name, args]); return { data: name === "comsw_v4_unpublished" ? false : null, error: null }; };
+  const main = await open("site", undefined, fake);
+  await flush();
+  [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "메인 화면").click();
+  [...main.querySelectorAll(".chips button")].find((b) => b.textContent === "태블릿").click();
+  assert.match(main.textContent, /PC 문구/);
+  assert.match(main.textContent, /PC 메인 항목이 그대로/);
+  assert.equal(barBtn("사이트 적용"), undefined, "보여 주기만 해서는 바뀐 것 아님");
+  [...main.querySelectorAll("button")].find((b) => b.textContent === "수정").click();
+  const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
+  type(dlg.querySelector("textarea[aria-label='문구']"), "태블릿 문구");
+  [...dlg.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
+  await flush();
+  barBtn("사이트 적용").click();
+  await flush();
+  const save = calls.find(([n]) => n === "comsw_v4_save_site");
+  assert.equal(save[1].p_tab, "main_tablet");
+  assert.deepEqual(save[1].p.items.map((x) => [x.id, x.url, x.caption]), [[undefined, "https://img/pc.jpg", "태블릿 문구"]]);
 });

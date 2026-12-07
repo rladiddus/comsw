@@ -29,11 +29,13 @@ export async function render({ main }) {
       if (state.tab === "main") {
         // PC / 태블릿 따로(태블릿은 저장 함수 p_tab 'main_tablet'). 태블릿에 사용 중인 항목이 없으면 홈페이지 태블릿은 PC 것을 씀.
         const tablet = state.device === "tablet";
-        const base = (tablet ? mmTablet : mm).map((m) => ({ id: m.id, url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false }));
+        // 태블릿 목록이 비어 있으면 지금 태블릿 홈페이지에 나오는 PC 항목을 그대로 보여 줌(id 없음 → 고쳐서 적용하면 태블릿 것으로 새로 저장)
+        const usesPc = tablet && !mmTablet.length;
+        const base = (tablet && !usesPc ? mmTablet : mm).map((m) => ({ id: usesPc ? undefined : m.id, url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false }));
         view = [tabs([["pc", "PC"], ["tablet", "태블릿"]], state.device, (dv) => { if (!canSwitch()) return; state.device = dv; draw(); }, "chips"), h("div", { style: "height:14px" }),
-          tablet ? note("태블릿 홈페이지(index_tablet)에만 나옵니다. 사용 중인 항목이 하나도 없으면 태블릿에서도 PC 메인 항목이 나옵니다.") : null,
+          tablet ? note(usesPc ? "지금 태블릿 홈페이지에는 PC 메인 항목이 그대로 나옵니다(아래). 여기서 고쳐 [사이트 적용]하면 그때부터 태블릿만 따로 쓰고, PC를 고쳐도 태블릿은 안 바뀝니다."
+            : "태블릿 홈페이지(index_tablet)에만 나옵니다. 사용 중인 항목이 하나도 없으면 태블릿에서도 PC 메인 항목이 나옵니다.") : null,
           listEditor(clone(base), { url: "url", text: "caption", textLabel: "문구", kind: tablet ? "태블릿 메인 이미지·영상" : "메인 이미지·영상", video: true,
-            copyFrom: tablet ? mm.map((m) => ({ url: m.url, caption: m.caption ?? "", is_active: m.is_active !== false })) : null,
             tracked: (items, redraw) => trackTab(tablet ? "main_tablet" : "main", tablet ? "태블릿 메인 화면" : "메인 화면", base, () => items, (x) => { items.splice(0, items.length, ...x); redraw(); }, (x) => ({ items: x })) })];
       } else if (state.tab === "loading") {
         const base = loading.map((l) => ({ id: l.id, image_url: l.image_url, text: l.text ?? "", is_active: l.is_active !== false, font_family: l.font_family, font_size: l.font_size, font_weight: l.font_weight }));
@@ -103,7 +105,7 @@ function editPopup(title, fields, values, onOk, { small = false } = {}) {
 }
 
 // 메인·로딩: 항목 카드(이미지·문구·사용) + [수정] 팝업, [빼기], [+ 항목]. 순서는 상관없음. 오른쪽은 고른 항목 미리보기.
-function listEditor(items, { url, text, textLabel, kind, video = false, tracked, copyFrom = null }) {
+function listEditor(items, { url, text, textLabel, kind, video = false, tracked }) {
   let sel = 0;
   const listEl = h("div", { class: "site-cards" });
   const prev = h("div");
@@ -136,12 +138,7 @@ function listEditor(items, { url, text, textLabel, kind, video = false, tracked,
         items.push({ [url]: "", [text]: "", is_active: true });
         sel = items.length - 1; drawList(); showPrev();
         edit(items.length - 1, true);
-      } }, "+ 항목"),
-      // 태블릿: PC 메인 항목을 새 항목으로 복사(저장은 오른쪽 아래 [사이트 적용])
-      copyFrom ? h("button", { type: "button", class: "btn", onclick: () => {
-        items.push(...clone(copyFrom));
-        sel = 0; drawList(); showPrev(); check();
-      } }, "PC 항목 가져오기") : null)),
+      } }, "+ 항목"))),
     box("미리보기", prev))];
 }
 

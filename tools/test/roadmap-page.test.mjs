@@ -5,6 +5,20 @@ import { readFileSync } from "node:fs";
 
 for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
   const html = readFileSync(new URL(`../../${page}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  test(`${page}: 사이트 편집 로드맵 색(A = 제목·알약·막대 끝, B = 알약·막대 시작), 잘못된 값·빈 값은 기본색`, () => {
+    const pick = (name) => html.match(new RegExp(`    function ${name}\\([\\s\\S]*?\\n    }\\n`))[0];
+    const props = {};
+    const doc = { documentElement: { style: { setProperty: (k, v) => { props[k] = v; } } } };
+    const apply = new Function("document", `${pick("applyRoadmapColors")}return applyRoadmapColors;`)(doc);
+    apply("", "");
+    assert.deepEqual(props, {}, "비면 기본색 그대로");
+    apply("#112233", "red");
+    assert.deepEqual(props, { "--roadmap-blue": "#112233", "--bar-color": "linear-gradient(90deg, #FFE684 0%, #112233 100%)" });
+    apply("#112233", "#AABBCC");
+    assert.equal(props["--roadmap-yellow"], "#AABBCC");
+    assert.equal(props["--bar-color"], "linear-gradient(90deg, #AABBCC 0%, #112233 100%)");
+    assert.ok(html.includes("loadRoadmapColors();"), "화면을 열 때 읽음");
+  });
   test(`${page}: 이름 끝 숫자·범위만 다른 과목은 한 이름으로`, () => {
     const pick = (name) => html.match(new RegExp(`    function ${name}\\([\\s\\S]*?\\n    }\\n`))[0];
     const split = new Function(`${pick("splitSubjectNames")}${pick("splitNumberedSequence")}${pick("mergeNumberedSubjectNames")}return splitSubjectNames;`)();

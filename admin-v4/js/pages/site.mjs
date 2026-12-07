@@ -1,4 +1,4 @@
-// 사이트 편집: 메인 / 학과 대표 / 로딩 / 하단 메뉴. 바꾸면 떠 있는 창 [임시 저장] / [사이트 적용](그 탭만 공개).
+// 사이트 편집: 메인 / 학과 대표 / 로딩 / 하단 메뉴 / 로드맵. 바꾸면 떠 있는 창 [임시 저장] / [사이트 적용](그 탭만 공개).
 // 고치기는 [수정] → 팝업(이미지는 파일 고르기·끌어다 놓기, 주소는 보이지 않음). 미리보기는 오른쪽.
 // 하단 메뉴: 홈페이지처럼 왼쪽 | 가운데 버튼 | 오른쪽, 끌어서 좌우·순서 옮김, 이름은 [수정] 팝업. 이동할 페이지(name)는 그대로라 링크가 안 깨진다.
 import * as data from "../data.mjs";
@@ -19,7 +19,7 @@ export async function render({ main }) {
   const body = h("div");
   main.append(body);
   await fill(body, async () => {
-    const [mm, mmTablet, depts, loading, menus] = await Promise.all([data.mainMedia(), data.mainMediaTablet(), data.all("departments", (q) => q.order("sort_order", { nullsFirst: false })), data.loadingItems(), data.menus()]);
+    const [mm, mmTablet, depts, loading, menus, settings] = await Promise.all([data.mainMedia(), data.mainMediaTablet(), data.all("departments", (q) => q.order("sort_order", { nullsFirst: false })), data.loadingItems(), data.menus(), data.settings().catch(() => [])]);
     const msg = h("div");
     const out = h("div");
     const banner = await publishBanner(data.unpublished);
@@ -77,10 +77,12 @@ export async function render({ main }) {
           view = [tabs(depts.map((x) => [x.id, x.name]), state.dept, (id) => { if (!canSwitch()) return; state.dept = id; draw(); }, "chips"), h("div", { style: "height:14px" }),
             h("div", { class: "two" }, box(null, left), box("미리보기", prev))];
         }
+      } else if (state.tab === "roadmap") {
+        view = roadmapEditor(settings, trackTab);
       } else {
         view = [menuEditor(menus, trackTab, () => render({ main }))];
       }
-      out.replaceChildren(banner, msg, tabs([["main", "메인 화면"], ["dept", "학과 대표 화면"], ["loading", "로딩 화면"], ["menu", "하단 메뉴"]], state.tab, (t) => { if (!canSwitch()) return; state.tab = t; msg.replaceChildren(); draw(); }), ...[view].flat(Infinity).filter(Boolean));
+      out.replaceChildren(banner, msg, tabs([["main", "메인 화면"], ["dept", "학과 대표 화면"], ["loading", "로딩 화면"], ["menu", "하단 메뉴"], ["roadmap", "로드맵"]], state.tab, (t) => { if (!canSwitch()) return; state.tab = t; msg.replaceChildren(); draw(); }), ...[view].flat(Infinity).filter(Boolean));
     };
     draw();
     return out;
@@ -97,6 +99,12 @@ function editPopup(title, fields, values, onOk, { small = false } = {}) {
         onclick: async () => { const url = await pickImage(`${f.label} 바꾸기`, "image"); if (url) { v[f.key] = url; draw(); } } },
       v[f.key] && !/youtu|\.mp4|\.webm|drive\.google/i.test(v[f.key]) ? media(v[f.key]) : h("div", { class: "media" }, h("span", { class: "muted" }, v[f.key] ? "영상(아래 주소)" : "이미지 없음 · 눌러서 올리기")));
       return h("div", { class: "site-field" }, h("b", {}, f.label), pickBtn, h("span", { class: "muted" }, "이미지를 누르면 파일을 고르거나 끌어다 놓을 수 있습니다."));
+    }
+    if (f.type === "color") {
+      const hex = h("input", { value: v[f.key] ?? "", style: "width:110px", "aria-label": `${f.label} 값`, placeholder: "#RRGGBB",
+        oninput: (e) => { const x = e.target.value.trim(); if (/^#[0-9a-f]{6}$/i.test(x)) { v[f.key] = x.toUpperCase(); pick.value = x; } } });
+      const pick = h("input", { type: "color", value: v[f.key] || "#000000", "aria-label": f.label, oninput: (e) => { v[f.key] = e.target.value.toUpperCase(); hex.value = v[f.key]; } });
+      return h("div", { class: "site-field" }, h("b", {}, f.label), h("div", { class: "row", style: "justify-content:flex-start;gap:8px" }, pick, hex), f.hint ? h("span", { class: "muted" }, f.hint) : null);
     }
     if (f.type === "switch") return h("div", { class: "row site-field" }, h("b", {}, f.label), toggleSwitch(v[f.key], f.label, (next) => { v[f.key] = next; draw(); }));
     const input = f.type === "text"
@@ -147,6 +155,46 @@ function listEditor(items, { url, text, textLabel, kind, video = false, tracked 
         edit(items.length - 1, true);
       } }, "+ 항목"))),
     box("미리보기", prev))];
+}
+
+// 로드맵(2026-12-07): Main color A(제목·'실무 맞춤형' 알약·막대 끝), Main color B('기초부터 취업까지' 알약·막대 시작), 오른쪽 위 로고.
+// 저장 = comsw_v4_save_site('roadmap'), 홈페이지 roadmap(_tablet).html이 '로드맵 설정' 시트·메인 페이지 J열에서 읽음.
+const ROADMAP_A = "#3D67B7", ROADMAP_B = "#FFE684";
+function roadmapEditor(settings, trackTab) {
+  const val = (k) => settings.find((x) => x.key === k)?.value || "";
+  const base = { color_a: val("roadmap_color_a") || ROADMAP_A, color_b: val("roadmap_color_b") || ROADMAP_B, logo_url: val("roadmap_logo_url") };
+  const f = clone(base);
+  const left = h("div");
+  const prev = h("div");
+  const swatch = (c) => h("span", { style: `display:inline-block;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);background:${c};vertical-align:middle;margin-right:8px` });
+  const show = () => {
+    const pillCss = "display:block;border-radius:999px;padding:4px 18px;font-size:12px;font-weight:700;text-align:center";
+    prev.replaceChildren(h("div", { class: "roadmap-preview", style: "background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px" },
+      h("div", { style: "display:flex;align-items:center;gap:14px;flex-wrap:wrap" },
+        h("b", { style: `color:${f.color_a};font-size:26px;font-weight:900;letter-spacing:-0.5px` }, "CURRICULUM ROAD MAP"),
+        h("div", { style: "display:grid;gap:5px" },
+          h("span", { style: `${pillCss};background:${f.color_a};color:#fff` }, "실무 맞춤형 교육 과정"),
+          h("span", { style: `${pillCss};background:${f.color_b};color:#2A2A2A` }, "기초부터 취업까지")),
+        f.logo_url ? h("img", { src: f.logo_url, alt: "로고", style: "max-height:34px;max-width:200px;margin-left:auto" }) : h("span", { class: "muted", style: "margin-left:auto" }, "로고 없음")),
+      h("div", { style: "display:flex;align-items:center;margin-top:18px" },
+        h("span", { style: `border:2px solid ${f.color_a};border-radius:999px;padding:4px 16px;font-weight:700;background:#fff;white-space:nowrap;position:relative;z-index:1` }, "아트웍학과"),
+        h("div", { style: `flex:1;height:18px;margin-left:-6px;border-radius:0 9px 9px 0;background:linear-gradient(90deg, ${f.color_b} 0%, ${f.color_a} 100%);display:flex;justify-content:space-around;align-items:center;color:#fff;font-size:10px` },
+          ..."▶▶▶▶▶".split("").map((x) => h("span", {}, x))))));
+    left.replaceChildren(
+      h("div", { class: "row" }, h("h3", { style: "margin:0" }, "로드맵 꾸미기"), h("button", { type: "button", class: "btn primary", onclick: edit }, "수정")),
+      h("div", { class: "site-field" }, h("b", {}, "Main color A"), h("p", { style: "margin:0" }, swatch(f.color_a), f.color_a), h("span", { class: "muted" }, "'CURRICULUM ROAD MAP' 글자, '실무 맞춤형 교육 과정' 알약, 학과 테두리, 로드맵 막대 오른쪽 끝, 대면 수업 과목 글자")),
+      h("div", { class: "site-field" }, h("b", {}, "Main color B"), h("p", { style: "margin:0" }, swatch(f.color_b), f.color_b), h("span", { class: "muted" }, "'기초부터 취업까지' 알약, 로드맵 막대 시작(왼쪽)")),
+      h("div", { class: "site-field" }, h("b", {}, "로고 이미지"), f.logo_url ? media(f.logo_url) : h("div", { class: "media" }, h("span", { class: "muted" }, "이미지 없음"))),
+      note("막대 중간 색은 B에서 A로 자연스럽게 바뀝니다. PC·태블릿 로드맵에 같이 적용됩니다."));
+  };
+  const edit = () => editPopup("로드맵 꾸미기 수정", [
+    { key: "color_a", label: "Main color A", type: "color", hint: `기본 ${ROADMAP_A}` },
+    { key: "color_b", label: "Main color B", type: "color", hint: `기본 ${ROADMAP_B}` },
+    { key: "logo_url", label: "로고 이미지", type: "image" },
+  ], f, (x) => { Object.assign(f, x); show(); check(); });
+  show();
+  trackTab("roadmap", "로드맵", base, () => f, (x) => { Object.assign(f, x); show(); }, (x) => x);
+  return [h("div", { class: "two" }, box(null, left), box("미리보기", prev))];
 }
 
 // 하단 메뉴: 홈페이지처럼 [왼쪽 메뉴들] ● [오른쪽 메뉴들], 끌어서 좌우·순서(놓을 자리 경계에 점선), 이름은 [수정] 팝업

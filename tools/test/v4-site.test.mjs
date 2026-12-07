@@ -91,3 +91,19 @@ test("태블릿 메인(20261207010000): PC 메인과 따로 저장·공개, 서�
   await as(db, "authenticated", TEACHER);
   await assert.rejects(db.query(`select comsw_v4_save_site('main_tablet', '{"items":[]}'::jsonb)`), /권한/);
 });
+
+test("로드맵 꾸미기(20261207020000): 색 A·B·로고 저장·공개, 잘못된 색·주소 거절, 다른 탭은 그대로, 선생님은 못 함", async () => {
+  const { db } = await setup();
+  assert.deepEqual(sheet(await latest(db), "로드맵 설정"), [["", ""]], "처음엔 비어 있음(기본색)");
+  await db.query(`select comsw_v4_save_site('roadmap', $1::jsonb)`, [JSON.stringify({ color_a: "#112233", color_b: "#ffeeaa", logo_url: "https://a/logo.webp" })]);
+  const rows = await latest(db);
+  assert.deepEqual(sheet(rows, "로드맵 설정"), [["#112233", "#FFEEAA"]]);
+  assert.equal(sheet(rows, "메인 페이지")[0][9], "https://a/logo.webp", "로고는 원래대로 메인 페이지 J열");
+  await assert.rejects(db.query(`select comsw_v4_save_site('roadmap', '{"color_a":"red"}'::jsonb)`), /#RRGGBB/);
+  await assert.rejects(db.query(`select comsw_v4_save_site('roadmap', '{"logo_url":"javascript:x"}'::jsonb)`), /http\(s\)/);
+  await db.query(`select comsw_v4_save_site('main_tablet', $1::jsonb)`, [JSON.stringify({ items: [{ url: "https://a/t.jpg", caption: "", is_active: true }] })]);
+  assert.equal(sheet(await latest(db), "메인 페이지_태블릿").length, 1, "앞 단계 함수로 넘김");
+  assert.deepEqual(sheet(await latest(db), "로드맵 설정"), [["#112233", "#FFEEAA"]]);
+  await as(db, "authenticated", TEACHER);
+  await assert.rejects(db.query(`select comsw_v4_save_site('roadmap', '{}'::jsonb)`), /권한/);
+});

@@ -1210,6 +1210,22 @@
       if (popup) popup.classList.remove('visible');
     }
 
+    // 사이트 편집 > 로드맵(2026-12-07): '로드맵 설정' 시트 A = Main color A(제목·알약·막대 끝), B = Main color B(알약·막대 시작). 비면 기본색.
+    function applyRoadmapColors(a, b) {
+      const ok = function(c) { return /^#[0-9A-Fa-f]{6}$/.test(String(c || '').trim()) ? String(c).trim() : ''; };
+      a = ok(a); b = ok(b);
+      if (!a && !b) return;
+      const root = document.documentElement.style;
+      if (a) root.setProperty('--roadmap-blue', a);
+      if (b) root.setProperty('--roadmap-yellow', b);
+      root.setProperty('--bar-color', 'linear-gradient(90deg, ' + (b || '#FFE684') + ' 0%, ' + (a || '#3D67B7') + ' 100%)');
+    }
+    function loadRoadmapColors() {
+      fetchSupabaseRowsForSheet('로드맵 설정')
+        .then(function(rows) { const v = rows && rows.length ? getRawValues(rows[0]) : []; applyRoadmapColors(v[0], v[1]); })
+        .catch(function() {});
+    }
+
     function loadRoadmapLogo() {
       const logo = document.getElementById('roadmap-logo-img');
       const logoWrap = document.querySelector('.roadmap-logo');
@@ -1248,6 +1264,7 @@
     /* ============================================== */
     window.onload = function() {
       applyScale();
+      loadRoadmapColors();
       loadRoadmapLogo();
       document.getElementById('curriculum-popup').addEventListener('click', function(e) {
         if (e.target === this) closeCurriculumPopup();

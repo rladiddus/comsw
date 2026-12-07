@@ -2318,3 +2318,34 @@ test("사이트 편집 태블릿 메인이 비어 있으면 지금 태블릿에 
   assert.equal(save[1].p_tab, "main_tablet");
   assert.deepEqual(save[1].p.items.map((x) => [x.id, x.url, x.caption]), [[undefined, "https://lh3.googleusercontent.com/d/1tEaMmqNSpCQEBau_K0QeHp4Emcp1RgyC=w1920", "태블릿 문구"], [undefined, "https://lh3.googleusercontent.com/d/1c8PeBprYCJUka6DWQ1SRF4tUY7UbxmI0=w1920", "PC 문구"], [undefined, "https://lh3.googleusercontent.com/d/1d3rV1XPZxZUENI4OkJ2cu1jAv_lcNPwD=w1920", "PC 문구"]]);
 });
+
+test("사이트 편집 로드맵(2026-12-07): 왼쪽 설정·오른쪽 미리보기, 색 A·B·로고를 [수정] 팝업으로, roadmap으로 저장", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const extra = { site_settings: [{ key: "roadmap_logo_url", value: "https://img/logo.webp" }] };
+  const local = fakeSupabase({ ...extra });
+  const from0 = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? local.from(t) : from0(t));
+  const calls = [];
+  fake.rpc = async (name, args) => { calls.push([name, args]); return { data: name === "comsw_v4_unpublished" ? false : null, error: null }; };
+  const main = await open("site", undefined, fake);
+  await flush();
+  [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "로드맵").click();
+  assert.match(main.textContent, /Main color A#3D67B7/);
+  assert.match(main.textContent, /Main color B#FFE684/);
+  const pv = main.querySelector(".roadmap-preview");
+  assert.match(pv.textContent, /CURRICULUM ROAD MAP/);
+  assert.equal(pv.querySelector("img").getAttribute("src"), "https://img/logo.webp");
+  [...main.querySelectorAll("button")].find((b) => b.textContent === "수정").click();
+  const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
+  type(dlg.querySelector("input[aria-label='Main color A 값']"), "#112233");
+  type(dlg.querySelector("input[aria-label='Main color B 값']"), "nope");
+  [...dlg.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
+  assert.match(main.querySelector(".roadmap-preview b").getAttribute("style"), /17, 34, 51/, "미리보기에 바로 반영");
+  await flush();
+  barBtn("사이트 적용").click();
+  await flush();
+  const save = calls.find(([n]) => n === "comsw_v4_save_site");
+  assert.equal(save[1].p_tab, "roadmap");
+  assert.deepEqual(save[1].p, { color_a: "#112233", color_b: "#FFE684", logo_url: "https://img/logo.webp" }, "잘못 친 색은 안 바뀜");
+});

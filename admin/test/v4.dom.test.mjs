@@ -489,7 +489,7 @@ test("과목 팝업: 체크한 단계만 AI로 문구, [공통 준비물]은 메
   await flush();
   [...dlg.querySelectorAll("button")].find((b) => b.textContent === "AI 공통 정리").click();
   await flush();
-  assert.equal(asked, 0, "끈 단계는 AI를 부르지 않음");
+  assert.equal(asked, 3, "끈 1단계만 안 부름(1단계짜리 강사 자료라도 2~4단계는 전체를 주고 AI가 나눠 씀)");
   assert.equal(dlg.querySelector("textarea[aria-label='1단계 공통 문구']").value, "검수본");
   configureServices({});
 
@@ -2664,6 +2664,55 @@ test("제외된 과목(2026-12-08): 공개 학과에 없는 과목은 미완료�
     for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
     Object.assign(globalThis, saved);
   }
+});
+
+test("공통 4단계 AI 원문(2026-12-08): 한 명이어도 다듬으라고, 4단계가 아닌 강사 자료는 전체 과정을 주고 n단계 부분을", async () => {
+  const { commonInput } = await import("../../admin-v4/js/pages/common-editor.mjs");
+  const row = (i, written, summary = "") => ({ id: `r${i}`, step_label: `${i}단계`, written, summary });
+  const three = { approved: [row(1, "규칙 이해"), row(2, "합성 실습"), row(3, "레이아웃 정리")] };
+  const four = { approved: [row(1, "가", "다듬은 가"), row(2, "나"), row(3, "다"), row(4, "라")] };
+  const last = commonInput([three], 3);
+  assert.match(last, /^\[4단계 \/ 전체 4단계\]/);
+  assert.match(last, /한 명이어도 원문을 그대로 옮기지 말고/);
+  assert.match(last, /3단계로 썼습니다.*4단계에 해당하는 내용/);
+  assert.match(last, /1\) 규칙 이해\n.*2\) 합성 실습\n.*3\) 레이아웃 정리/, "3단계 자료도 4단계 문구를 만들 원문이 있음");
+  assert.match(commonInput([four], 0), /- 가$/, "4단계 자료는 그 단계만, 강사 원래 문구 우선");
+  assert.equal(commonInput([], 0), "");
+});
+
+test("공통 4단계 강사 체크 ↔ 담당 과목·학과 연동(2026-12-08): 체크하면 담당·학과에 넣고, 풀면 빼기(다른 담당 과목이 남은 학과는 둠)", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const extra = {
+    instructor_curricula: [
+      { id: "c2", instructor_id: "i1", set_id: "set1", subject_id: "s1", step_label: "1단계", written: "검수본", status: "approved", sort_order: 0 },
+      { id: "c7", instructor_id: "i1", set_id: "set1", subject_id: "s3", step_label: "1단계", written: "드로잉", status: "approved", sort_order: 0 },
+    ],
+  };
+  const base = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? fakeSupabase({ ...extra }).from(t) : base(t));
+  const saves = [];
+  fake.rpc = async (name, args) => { if (name === "comsw_v4_save_instructor") saves.push(args); return { data: name === "comsw_v4_unpublished" ? false : null, error: null }; };
+  const main = await open("courses", undefined, fake);
+  [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "전체 과목").click();
+  [...main.querySelectorAll("tr.pick")].find((tr) => tr.textContent.includes("아트 드로잉")).click();
+  await flush();
+  const dlg = document.querySelector("dialog.modal");
+  [...dlg.querySelectorAll(".modal-head button")].find((b) => b.textContent === "수정").click();
+  await flush();
+  const box = () => [...dlg.querySelectorAll("label")].find((l) => l.textContent.includes("김강사")).querySelector("input");
+  assert.match(box().closest("label").textContent, /담당 아님/);
+  const { flowStatus } = await import("../../admin-v4/js/flow.mjs");
+  assert.equal((await flowStatus("s3")).steps.find((x) => x.key === "instructor").note, "김강사 담당 아님", "네비 ④에도 표시");
+  box().checked = false; box().dispatchEvent(new dom.window.Event("change")); await flush();
+  assert.equal(saves.length, 0, "담당이 아닌 강사를 참고에서만 빼면 저장 안 함");
+  box().checked = true; box().dispatchEvent(new dom.window.Event("change")); await flush();
+  assert.deepEqual([saves[0].p.subjects, saves[0].p.departments], [["s1", "s3"], ["d1", "d2"]], "아트 드로잉 + 시각학과를 김강사에게");
+  assert.equal(saves[0].p.name, "김강사");
+  assert.doesNotMatch(box().closest("label").textContent, /담당 아님/);
+  box().checked = false; box().dispatchEvent(new dom.window.Event("change")); await flush();
+  assert.deepEqual([saves[1].p.subjects, saves[1].p.departments], [["s1"], ["d1"]], "풀면 과목·학과 모두 빼기(건축학과는 캐드1이 있어 둠)");
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
 });
 
 test("방학 특강 주소로 열기(2026-12-08): #/vacation/특강/과목 → 그 특강, 그 과목", async () => {

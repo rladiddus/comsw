@@ -25,6 +25,19 @@ export function fillFrom(chosen) {
   });
 }
 
+// [AI 공통 정리]에 보낼 n단계(0부터) 원문(2026-12-08 사용자 요청): 강사가 한 명이어도 그대로 옮기지 말고 다듬게,
+// 4단계가 아닌 강사 자료는 그 강사의 전체 과정을 주고 '4단계로 나눴을 때 n단계' 부분을 정리하게. 원문은 강사가 쓴 원래 문구 우선.
+export function commonInput(chosen, n) {
+  const text = (r) => (r.written || r.summary || "").trim();
+  const parts = chosen.map((u) => {
+    if (u.approved.length === STEPS) return text(u.approved[n]) ? `- ${text(u.approved[n])}` : "";
+    const all = u.approved.map((r, i) => (text(r) ? `  ${i + 1}) ${text(r)}` : "")).filter(Boolean);
+    return all.length ? `- 이 강사는 ${u.approved.length}단계로 썼습니다. 전체 과정을 4단계로 다시 나눴을 때 ${n + 1}단계에 해당하는 내용:\n${all.join("\n")}` : "";
+  }).filter(Boolean);
+  if (!parts.length) return "";
+  return `[${n + 1}단계 / 전체 4단계] 아래 강사 커리큘럼으로 이 과목 공통 ${n + 1}단계 문구를 만든다. 강사가 한 명이어도 원문을 그대로 옮기지 말고 자연스럽게 다듬어라.\n${parts.join("\n")}`;
+}
+
 // 처음 체크할 강사(일반 수업): 지금 담당인 강사만. 담당인 강사가 아무도 없으면 자료가 있는 강사 모두(초안이 비지 않게).
 // mine = 이 과목을 담당하는 강사 id
 export function assignedFirst(units, mine) {
@@ -93,7 +106,22 @@ export function commonEditor(subject, cat, current, { msg, reload, set = null, e
         const pickList = units.length ? h("div", {}, units.map((u) => {
           const s2 = stepState(u.approved.length);
           return h("label", { style: "display:flex;gap:8px;align-items:center;margin:4px 0" },
-            h("input", { type: "checkbox", checked: has(u.key), disabled: !editing, onchange: (e) => { st.picked = e.target.checked ? [...st.picked, u.key] : st.picked.filter((k) => k !== u.key); refill(); draw(); } }),
+            h("input", { type: "checkbox", checked: has(u.key), disabled: !editing, onchange: async (e) => {
+              const on = e.target.checked;
+              // 일반 수업: 체크하면 이 강사의 담당 과목·학과에 넣고, 풀면 뺀다(홈페이지 강사 소개에 바로 반영)
+              if (!set && on !== mine.has(u.instructor_id)) {
+                const who = nameOf.get(u.instructor_id) ?? "강사";
+                const dn = cat.links.filter((l) => l.subject_id === subject.id).map((l) => cat.departments.find((d) => d.id === l.department_id)?.name).filter(Boolean).join(", ");
+                const q = on ? `'${who}' 강사의 담당 과목에 '${subject.name}'을(를) 넣고, 학과(${dn || "없음"})에도 넣습니다.`
+                  : `'${who}' 강사의 담당 과목에서 '${subject.name}'을(를) 빼고, 학과(${dn || "없음"})에서도 뺍니다(그 학과에 다른 담당 과목이 있으면 학과는 둠).`;
+                if (!confirm(`${q}\n홈페이지 강사 소개에 바로 반영됩니다. 계속할까요?`)) { e.target.checked = !on; return; }
+                try { await data.setTeaches(u.instructor_id, subject.id, on); }
+                catch (err) { e.target.checked = !on; msg.replaceChildren(fail(err.message)); return; }
+                if (on) mine.add(u.instructor_id); else mine.delete(u.instructor_id);
+                msg.replaceChildren(note(on ? `${who} 강사의 담당 과목·학과에 넣었습니다.` : `${who} 강사의 담당 과목·학과에서 뺐습니다.`));
+              }
+              st.picked = on ? [...st.picked, u.key] : st.picked.filter((k) => k !== u.key); refill(); draw();
+            } }),
             nameOf.get(u.instructor_id) ?? "—", " ", pill(s2.label, s2.kind), set || mine.has(u.instructor_id) ? null : pill("담당 아님", "neutral"), " ", h("span", { class: "muted" }, `이미지 ${u.approved.filter((r) => r.media_url).length}장`));
         })) : empty("검수 완료된 강사 자료가 없습니다(강사 메뉴에서 먼저 확정해주세요)");
         // [강사 내용 가져오기]: 체크한 단계를 체크한 강사의 글로 바꾼다(이미지는 비었거나 고른 강사 것이 아닐 때만)
@@ -114,10 +142,10 @@ export function commonEditor(subject, cat, current, { msg, reload, set = null, e
           : applyNotice(`${draftText}이대로 공개하려면 [이대로 사이트 적용], 고치려면 [수정]을 누르${aiTip ? "고 [AI 공통 정리]로 글을 정리하" : ""}세요.`, `common:${target}`, { msg, kind: "note", state: () => st });
         const aiBtn = h("button", { type: "button", class: "btn", disabled: !chosen.length || !aiOn.some(Boolean) }, "AI 공통 정리");
         aiBtn.onclick = () => busy(aiBtn, msg, async () => {
-          const parts = Array.from({ length: STEPS }, () => []);
-          for (const u of chosen) u.approved.forEach((r, i) => { const t = (r.summary || r.written || "").trim(); if (t) parts[bucket(i, u.approved.length)].push(t); });
-          // 4단계를 동시에 요청(차례로 하면 4배 기다림)
-          const outs = await Promise.all(parts.map((p, n) => (aiOn[n] && p.length ? data.ai("common", p.map((t) => `- ${t}`).join("\n")) : null)));
+          const outs = await Promise.all(Array.from({ length: STEPS }, (_, n) => {
+            const text = commonInput(chosen, n);
+            return aiOn[n] && text ? data.ai("common", text) : null; // 4단계를 동시에 요청(차례로 하면 4배 기다림)
+          }));
           outs.forEach((text, n) => { if (text != null) st.steps[n].summary = text; });
           draw();
           msg.replaceChildren(note("AI로 4단계 문구를 만들었습니다. 확인·수정한 뒤 [사이트 적용]을 누르거나, 오른쪽 아래 창의 [임시 저장]으로 보관하세요."));

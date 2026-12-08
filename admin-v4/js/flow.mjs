@@ -98,6 +98,7 @@ function subjectItem(B, s) {
   const outside = assigned.filter((i) => !B.idepts.some((d) => d.instructor_id === i && depts.includes(d.department_id)));
   const who = pending[0]?.instructor_id ?? approved[0]?.instructor_id ?? assigned.find((i) => !outside.includes(i)) ?? assigned[0];
   const insName = (id) => B.ins.find((p) => p.id === id)?.name ?? "강사";
+  const offAssigned = [...new Set(approved.map((c) => c.instructor_id))].filter((i) => !assigned.includes(i));
   const hasPrep = prep.some((i) => members.has(i.subject_id));
   const needPrep = B.prepNeeded.has(base);
   const deptName = (id) => cat.departments.find((d) => d.id === id)?.name ?? "";
@@ -108,8 +109,13 @@ function subjectItem(B, s) {
       go: ["courses", "depts", ...(depts[0] ? [depts[0]] : [])], hint: depts.length ? null : `학과를 고르고 [과목 추가]에서 '${s.name}'을(를) 체크한 뒤 사이트 적용하세요` },
     { key: "roadmap", label: "로드맵", done: !!(step && (step.summary ?? "").trim()), note: step ? ((step.summary ?? "").trim() ? "" : "단계 문구 없음") : "",
       need: "dept", go: ["roadmap", depts[0], s.id], hint: `'${s.name}' 단계 카드에 문구를 쓰거나 [AI 요약] 뒤 사이트 적용하세요` },
-    { key: "instructor", label: "담당 강사", done: assigned.length > 0, note: assigned.length ? `${assigned.length}명` : "",
-      go: ["instructors"], hint: `맡을 강사를 누르고 [정보 수정]에서 담당 과목에 '${s.name}'을(를) 넣어 저장하세요` },
+    { key: "instructor", label: "담당 강사", done: assigned.length > 0,
+      // 확정된 커리큘럼은 있는데 담당이 아닌 강사(예전 자료): 과목 팝업 공통 4단계에서 체크하면 담당·학과에 들어감
+      note: assigned.length ? `${assigned.length}명` : offAssigned.length ? `${offAssigned.map(insName).join(", ")} 담당 아님` : "",
+      go: offAssigned.length && !assigned.length ? ["courses", "subjects", s.id] : ["instructors"],
+      hint: offAssigned.length && !assigned.length
+        ? `[수정]을 누르고 공통 4단계 왼쪽 강사(${offAssigned.map(insName).join(", ")})를 체크하면 담당 과목·학과에 들어갑니다`
+        : `맡을 강사를 누르고 [정보 수정]에서 담당 과목에 '${s.name}'을(를) 넣어 저장하세요` },
     { key: "curriculum", label: "강사 커리큘럼", done: approved.length > 0,
       wait: !approved.length && !pending.length && assigned.length > 0,
       note: approved.length ? `확정 ${new Set(approved.map((c) => c.instructor_id)).size}명` : pending.length ? "확정 대기"

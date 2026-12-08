@@ -194,6 +194,24 @@ export async function setPrepNeeded(base, on) {
   else await dropDraft("prep-needed", base);
   if (typeof window !== "undefined") window.dispatchEvent(new Event("comsw:changed"));
 }
+// 공통 4단계 강사 체크 ↔ 담당 과목 연동(2026-12-08 사용자 결정): 넣으면 담당 과목 + 그 과목이 든 학과도 강사 학과에,
+// 빼면 담당에서 빼고 그 학과도 뺀다(그 학과에 다른 담당 과목이 남아 있으면 학과는 둔다). 저장은 강사 정보 [저장]과 같음(바로 반영).
+export async function setTeaches(instructorId, subjectId, on) {
+  const [cat, [p], deps, subs] = await Promise.all([catalog(), all("instructors", (q) => q.eq("id", instructorId)),
+    all("instructor_departments", (q) => q.eq("instructor_id", instructorId)),
+    all("instructor_subjects", (q) => q.eq("instructor_id", instructorId).order("sort_order", { nullsFirst: false }))]);
+  if (!p) throw new Error("강사가 없습니다");
+  const alive = new Set(live(cat.subjects).map((x) => x.id));
+  const deptsOf = (sid) => cat.links.filter((l) => l.subject_id === sid).map((l) => l.department_id);
+  const subjects = subs.map((x) => x.subject_id).filter((sid) => sid !== subjectId && alive.has(sid));
+  let departments = deps.map((d) => d.department_id);
+  if (on) { subjects.push(subjectId); departments = [...new Set([...departments, ...deptsOf(subjectId)])]; }
+  else { const keep = new Set(subjects.flatMap(deptsOf)); departments = departments.filter((d) => !deptsOf(subjectId).includes(d) || keep.has(d)); }
+  await call("comsw_v4_save_instructor", { p_id: instructorId, p: {
+    name: p.name, career: p.career ?? "", message: p.message ?? "", photo_url: p.photo_url ?? "", gender: p.gender ?? "",
+    is_listed: !!p.is_listed, departments, subjects } });
+  return { departments: departments.map((id) => cat.departments.find((d) => d.id === id)?.name).filter(Boolean) };
+}
 // 일반 과목 = 학과·과목에서 만든 과목(+ 예전 자료로 학과에 들어 있는 과목). 방학 특강 과목은 방학 특강 메뉴에만.
 export const general = (cat) => live(cat.subjects).filter((s) => !s.is_vacation || cat.links.some((l) => l.subject_id === s.id));
 export const roadmap = async () => {

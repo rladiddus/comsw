@@ -2408,7 +2408,7 @@ test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누�
   const { flowStatus, startFlow, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
   const state = async (id) => Object.fromEntries((await flowStatus(id)).steps.map((s) => [s.key, s.state]));
   assert.deepEqual(await state("s1"), { create: "done", dept: "done", roadmap: "now", instructor: "done", curriculum: "done", common: "todo", prep: "done" }, "캐드1");
-  assert.deepEqual(await state("s3"), { create: "done", dept: "done", roadmap: "now", instructor: "todo", curriculum: "todo", common: "done", prep: "todo" }, "아트 드로잉");
+  assert.deepEqual(await state("s3"), { create: "done", dept: "done", roadmap: "now", instructor: "todo", curriculum: "todo", common: "done", prep: "done" }, "아트 드로잉(준비물은 기본 없음)");
   assert.equal(await flowStatus("없음"), null);
   const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
   Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage, HashChangeEvent: dom.window.HashChangeEvent });
@@ -2546,37 +2546,60 @@ test("내 할 일 알약(강사)·오래된 확정 대기(2026-12-08): 안 낸 �
   }
 });
 
-test("준비물 없음(2026-12-08): 체크하면 학과장 보관함에 바로 저장, 진행 네비 ⑦ 완료·미완료에서 빠짐, 풀면 되돌림", async () => {
+test("준비물 없음(2026-12-08): 기본 체크(미완료 아님), 준비물이 있으면 해제·잠김, 체크를 풀면 '필요'로 표시해 미완료", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   changes.resetTracking();
   const fake = db();
   data.useDb(fake);
   const { flowStatus } = await import("../../admin-v4/js/flow.mjs");
-  const prepState = async () => (await flowStatus("s3")).steps.find((x) => x.key === "prep");
-  assert.equal((await prepState()).done, false);
+  const prepState = async (id = "s3") => (await flowStatus(id)).steps.find((x) => x.key === "prep");
+  assert.deepEqual([(await prepState()).done, (await prepState()).note], [true, "없음"], "기본은 없음");
   const main = document.getElementById("content");
-  await (await import("../../admin-v4/js/pages/prep.mjs")).render({ main, params: ["아트 드로잉"] });
+  const prep = await import("../../admin-v4/js/pages/prep.mjs");
+  await prep.render({ main, params: ["아트 드로잉"] });
   await flush(); await flush();
-  const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
+  let dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
   const box = dlg.querySelector(".prep-none input");
-  assert.ok(box && !box.checked);
-  box.checked = true; box.dispatchEvent(new dom.window.Event("change"));
-  await flush();
-  assert.ok(fake.calls.some(([k, t, row]) => k === "upsert" && t === "v4_drafts" && row?.kind === "prep-none" && row?.target === "아트 드로잉"), "바로 저장");
-  assert.match(dlg.textContent, /준비물 없음으로 표시했습니다/);
-  assert.match(main.textContent, /없음 · 확인함/, "목록에도 표시");
+  assert.ok(box.checked && !box.disabled, "준비물이 없으면 체크");
   box.checked = false; box.dispatchEvent(new dom.window.Event("change"));
   await flush();
-  assert.ok(fake.calls.some(([k, t, q]) => k === "delete" && t === "v4_drafts" && q?.kind === "prep-none" && q?.target === "아트 드로잉"), "풀면 지움");
+  assert.ok(fake.calls.some(([k, t, row]) => k === "upsert" && t === "v4_drafts" && row?.kind === "prep-needed" && row?.target === "아트 드로잉"), "풀면 '필요'로 바로 저장");
+  assert.match(main.textContent, /필요 · 미입력/);
+  box.checked = true; box.dispatchEvent(new dom.window.Event("change"));
+  await flush();
+  assert.ok(fake.calls.some(([k, t, q]) => k === "delete" && t === "v4_drafts" && q?.kind === "prep-needed"), "다시 체크하면 지움");
   document.querySelectorAll("dialog").forEach((d) => d.remove());
-  // 표시가 있으면 ⑦ 완료(없음)
+  // 준비물이 있는 과목(캐드): 해제된 채로 잠김
+  await prep.render({ main, params: ["캐드"] });
+  await flush(); await flush();
+  dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
+  const cad = dlg.querySelector(".prep-none input");
+  assert.ok(!cad.checked && cad.disabled);
+  assert.match(dlg.querySelector(".prep-none").textContent, /준비물이 있어 해제됨/);
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  // '필요'로 표시된 과목은 ⑦ 미완료
   const marked = db();
   const base = marked.from.bind(marked);
-  marked.from = (t) => (t === "v4_drafts" ? fakeSupabase({ v4_drafts: [{ kind: "prep-none", target: "아트 드로잉", payload: { on: true } }] }).from(t) : base(t));
+  marked.from = (t) => (t === "v4_drafts" ? fakeSupabase({ v4_drafts: [{ kind: "prep-needed", target: "아트 드로잉", payload: { on: true } }] }).from(t) : base(t));
   data.useDb(marked);
   const st = await prepState();
-  assert.equal(st.done, true);
-  assert.equal(st.note, "없음");
+  assert.deepEqual([st.done, st.note], [false, "필요 · 미입력"]);
+});
+
+test("진행 네비가 막힘을 먼저 짚음(2026-12-08): 강사 학과 밖 과목(A1), 검수 대기 강사(A2)", async () => {
+  const fake = db();
+  const extra = { instructor_subjects: [{ instructor_id: "i1", subject_id: "s1" }, { instructor_id: "i1", subject_id: "s3" }] };
+  const base = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? fakeSupabase({ ...extra }).from(t) : base(t));
+  data.useDb(fake);
+  const { flowStatus } = await import("../../admin-v4/js/flow.mjs");
+  const step = async (id, kind, key) => (await flowStatus(id, kind)).steps.find((x) => x.key === key);
+  const d = await step("i1", "instructor", "dept");
+  assert.equal(d.done, false, "아트 드로잉(시각학과)은 김강사 학과(건축학과) 밖");
+  assert.equal(d.note, "학과 밖 1과목");
+  assert.match(d.hint, /아트 드로잉/);
+  assert.equal((await step("s3", "subject", "curriculum")).note, "강사 학과 연결 필요");
+  assert.equal((await step("s1", "subject", "common")).note, "검수 대기 1명", "A2");
 });
 
 test("방학 특강 주소로 열기(2026-12-08): #/vacation/특강/과목 → 그 특강, 그 과목", async () => {

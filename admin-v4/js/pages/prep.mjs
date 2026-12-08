@@ -28,7 +28,7 @@ export function itemsFromMaterials(m) {
 }
 
 // 기준 과목 하나의 공통 준비물 편집(준비물 메뉴와 학과·과목 과목 팝업이 같이 씀). 바꾸면 떠 있는 창으로 저장·적용.
-export function prepEditor(base, { subjects, items, mats, departments, msg, onApplied, onNone }) {
+export function prepEditor(base, { subjects, items, mats, departments, msg, onApplied, onNeeded }) {
   const deptName = new Map(departments.map((d) => [d.id, d.name]));
   const members = subjects.filter((s) => baseName(s.name) === base);
   const ids = new Set(members.map((s) => s.id));
@@ -94,15 +94,16 @@ export function prepEditor(base, { subjects, items, mats, departments, msg, onAp
     },
     onApplied,
   });
-  const noneBox = h("input", { type: "checkbox", disabled: data.isReadOnly() });
-  data.prepNone().then((set) => { noneBox.checked = set.has(base); });
+  // 준비물 없음(기본 체크). 준비물이 있으면 해제된 채로 잠김. 체크를 풀면 '준비물 필요'로 표시(미완료로 셈)
+  const noneBox = h("input", { type: "checkbox", checked: !published.length, disabled: data.isReadOnly() || published.length > 0 });
+  if (!published.length) data.prepNeeded().then((set) => { noneBox.checked = !set.has(base); });
   noneBox.onchange = async () => {
-    const on = noneBox.checked;
-    try { await data.setPrepNone(base, on); onNone?.(base, on); msg?.replaceChildren(note(on ? `'${base}'은(는) 준비물 없음으로 표시했습니다. 미완료 건수에서 빠집니다.` : "준비물 없음 표시를 풀었습니다.")); }
-    catch (e) { noneBox.checked = !on; msg?.replaceChildren(fail(e.message)); }
+    const needed = !noneBox.checked;
+    try { await data.setPrepNeeded(base, needed); onNeeded?.(base, needed); msg?.replaceChildren(note(needed ? `'${base}'에 준비물이 필요하다고 표시했습니다. 준비물을 넣을 때까지 미완료로 셉니다.` : `'${base}'은(는) 준비물 없음으로 되돌렸습니다.`)); }
+    catch (e) { noneBox.checked = needed; msg?.replaceChildren(fail(e.message)); }
   };
-  const noneLabel = h("label", { class: "prep-none", title: "준비물이 필요 없는 과목이면 체크하세요. 바로 저장되고 홈페이지는 바뀌지 않습니다(진행 네비·미완료 건수에서만 완료로 봄)." },
-    noneBox, " 준비물 없음(이 과목은 준비물이 필요 없음)");
+  const noneLabel = h("label", { class: "prep-none", title: published.length ? "준비물이 있어 해제되어 있습니다" : "기본은 준비물 없음입니다. 준비물이 필요한 과목이면 체크를 풀어 두세요(미완료로 셈). 바로 저장되고 홈페이지는 바뀌지 않습니다." },
+    noneBox, published.length ? " 준비물 없음(준비물이 있어 해제됨)" : " 준비물 없음");
   const el = box(`${base} 공통 준비물`, note(`적용 과목: ${members.map((s) => s.name).join(", ")}`),
     listEl, h("div", { class: "actions", style: "margin-top:12px" }, addRow, fromTeachers, noneLabel));
   return { el, trackId: t.id };
@@ -114,7 +115,7 @@ export async function render({ main, params = [] }) {
   const body = h("div");
   main.append(body);
   await fill(body, async () => {
-    const [cat, items, mats, none] = await Promise.all([data.catalog(), data.prepItems(), data.materials(), data.prepNone()]);
+    const [cat, items, mats, needed] = await Promise.all([data.catalog(), data.prepItems(), data.materials(), data.prepNeeded()]);
     const subjects = data.general(cat); // 공통 준비물은 일반 과목끼리(방학 특강 과목 제외)
     const bases = [...new Set(subjects.map((s) => baseName(s.name)))].sort((a, b) => a.localeCompare(b, "ko"));
     const deptName = new Map(cat.departments.map((d) => [d.id, d.name]));
@@ -171,7 +172,7 @@ export async function render({ main, params = [] }) {
       ["기준 과목", (r) => h("span", { class: "subject-chip" }, r.base)],
       ["적용 과목", (r) => (r.members.length > 1 || r.members[0]?.name !== r.base ? r.members.map((s) => s.name).join(", ") : "—")],
       ["학과", (r) => r.depts.join(", ") || pill("학과 없음", "neutral")],
-      ["공통 준비물", (r) => (r.count ? r.summary : none.has(r.base) ? pill("없음 · 확인함") : pill("없음", "neutral"))],
+      ["공통 준비물", (r) => (r.count ? r.summary : needed.has(r.base) ? pill("필요 · 미입력") : pill("없음", "neutral"))],
       ["강사 준비물", (r) => (r.teachers ? `${r.teachers}명 작성` : "—")],
     ], list, { onPick: (r) => openPop(r.base) });
     const hiddenTable = (list) => table([
@@ -204,7 +205,7 @@ export async function render({ main, params = [] }) {
       const popMsg = h("div");
       let pop = null;
       const ed = prepEditor(base, { subjects, items, mats, departments: cat.departments, msg: popMsg, onApplied: () => { pop?.close(); render({ main }); },
-        onNone: (b, on) => { if (on) none.add(b); else none.delete(b); drawList(); } });
+        onNeeded: (b, on) => { if (on) needed.add(b); else needed.delete(b); drawList(); } });
       pop = modal(`${base} · 공통 준비물`, h("div", { class: "modal-body" }, popMsg, h("div", { class: "modal-main" }, ed.el)), {
         beforeClose: () => !unsaved(ed.trackId) || confirm("임시 저장하지 않은 준비물 변경이 있습니다. 닫으면 사라집니다. 닫을까요?"),
         onClose: () => { untrack(ed.trackId); pick = null; },

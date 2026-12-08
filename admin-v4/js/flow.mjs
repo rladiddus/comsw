@@ -7,6 +7,7 @@
 import * as data from "./data.mjs";
 import { h, toast } from "./ui.mjs";
 import { baseName } from "./rules.mjs";
+import { notApplied, applyTracked } from "./changes.mjs";
 
 const KEY = "comsw_v4_flow";
 const PILL = "comsw_v4_flow_pill"; // 알약 자리 {x, y}
@@ -28,13 +29,13 @@ const oldest = (rows) => rows.map((r) => r.updated_at ?? r.created_at).filter(Bo
 
 // 한 번에 읽는 자료(알약·네비가 같이 씀)
 async function bundle() {
-  const [cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, prepNone] = await Promise.all([
+  const [cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, prepNeeded] = await Promise.all([
     data.catalog(), data.roadmap(), data.all("instructor_subjects"), data.curricula(), data.weeks(), data.prepItems(), data.prereqs().catch(() => []),
     data.instructors(), data.instructorDepartments(), data.profileDrafts().catch(() => []), data.settings().catch(() => []),
     data.all("v4_vacation_steps").catch(() => []), // 방학 특강 공통은 일반 공통(subject_weeks)과 따로
-    data.prepNone(), // 준비물 없음으로 정한 기준 과목
+    data.prepNeeded(), // 준비물이 필요하다고 정한 기준 과목(기본은 없음)
   ]);
-  return { cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, prepNone, vac: new Set(cat.vacations.map((v) => v.id)) };
+  return { cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, prepNeeded, vac: new Set(cat.vacations.map((v) => v.id)) };
 }
 
 // 단계에 상태를 붙인다: done | wait(강사 제출 대기) | now(지금 할 첫 단계) | todo. blocked = 앞 단계(need)가 아직
@@ -55,7 +56,12 @@ function subjectItem(B, s) {
   const assigned = isubs.filter((x) => x.subject_id === s.id).map((x) => x.instructor_id);
   const base = baseName(s.name);
   const members = new Set(cat.subjects.filter((x) => baseName(x.name) === base).map((x) => x.id));
-  const who = pending[0]?.instructor_id ?? approved[0]?.instructor_id ?? assigned[0];
+  // A1: 강사의 학과에 이 과목 학과가 없으면 강사는 이 과목 커리큘럼을 낼 수 없다
+  const outside = assigned.filter((i) => !B.idepts.some((d) => d.instructor_id === i && depts.includes(d.department_id)));
+  const who = pending[0]?.instructor_id ?? approved[0]?.instructor_id ?? assigned.find((i) => !outside.includes(i)) ?? assigned[0];
+  const insName = (id) => B.ins.find((p) => p.id === id)?.name ?? "강사";
+  const hasPrep = prep.some((i) => members.has(i.subject_id));
+  const needPrep = B.prepNeeded.has(base);
   const deptName = (id) => cat.departments.find((d) => d.id === id)?.name ?? "";
   const steps = finish([
     { key: "create", label: "과목 만들기", done: true, go: ["courses", "subjects", s.id] },
@@ -67,14 +73,30 @@ function subjectItem(B, s) {
       go: ["instructors"], hint: `맡을 강사를 누르고 [정보 수정]에서 담당 과목에 '${s.name}'을(를) 넣어 저장하세요` },
     { key: "curriculum", label: "강사 커리큘럼", done: approved.length > 0,
       wait: !approved.length && !pending.length && assigned.length > 0,
-      note: approved.length ? `확정 ${new Set(approved.map((c) => c.instructor_id)).size}명` : pending.length ? "확정 대기" : assigned.length ? "강사 제출 대기 · 대신 쓰기 가능" : "",
-      need: "instructor", go: ["instructors", who, "curriculum", s.id],
+      note: approved.length ? `확정 ${new Set(approved.map((c) => c.instructor_id)).size}명` : pending.length ? "확정 대기"
+        : depts.length && outside.length === assigned.length && assigned.length ? "강사 학과 연결 필요" : assigned.length ? "강사 제출 대기 · 대신 쓰기 가능" : "",
+      need: depts.length ? "instructor" : "dept", go: ["instructors", who, "curriculum", s.id],
+      before: () => {
+        if (approved.length || pending.length || !who || !outside.includes(who)) return true;
+        const dn = depts.map(deptName).join(", ");
+        if (!confirm(`'${insName(who)}' 강사의 학과에 이 과목 학과(${dn})가 없어 커리큘럼을 낼 수 없습니다.\n강사 정보에서 학과를 넣으러 갈까요?`)) return true;
+        jump(["instructors", who], `[정보 수정]에서 학과에 '${dn}'을(를) 넣어 저장하세요`);
+        return false;
+      },
       hint: pending.length ? "제출된 커리큘럼을 확인하고 [확정]하세요" : "강사가 제출하면 여기서 확정합니다. 대신 쓰려면 4단계를 쓰고 [학과장에게 제출]하세요" },
     { key: "common", label: "공통 4단계", done: weeks.some((w) => w.subject_id === s.id && !w.set_id), need: "curriculum", go: ["courses", "subjects", s.id],
-      hint: "과목 팝업에서 공통 4단계를 확인하고 사이트 적용하세요" },
-    { key: "prep", label: "준비물", done: prep.some((i) => members.has(i.subject_id)) || B.prepNone.has(base),
-      note: !prep.some((i) => members.has(i.subject_id)) && B.prepNone.has(base) ? "없음" : "", go: ["prep", base],
-      hint: "준비물을 넣고 사이트 적용하거나, 준비물이 없는 과목이면 [준비물 없음]을 체크하세요" },
+      note: pending.length ? `검수 대기 ${new Set(pending.map((c) => c.instructor_id)).size}명` : "",
+      hint: "과목 팝업에서 공통 4단계를 확인하고 사이트 적용하세요",
+      // A2: 검수 안 된 강사는 공통 4단계 참고 목록에 안 나온다
+      before: () => {
+        if (!pending.length) return true;
+        const n = new Set(pending.map((c) => c.instructor_id)).size;
+        if (!confirm(`검수 대기 강사가 ${n}명 있습니다. 확정해야 공통 4단계 참고 목록에 나옵니다.\n먼저 확정하러 갈까요? (취소 = 그대로 공통 4단계로)`)) return true;
+        jump(["instructors", pending[0].instructor_id, "curriculum", s.id], "제출된 커리큘럼을 확인하고 [확정]하세요");
+        return false;
+      } },
+    { key: "prep", label: "준비물", done: hasPrep || !needPrep, note: hasPrep ? "" : needPrep ? "필요 · 미입력" : "없음", go: ["prep", base],
+      hint: "준비물을 넣고 사이트 적용하세요(필요 없으면 [준비물 없음] 체크)" },
   ]);
   const polish = [];
   const rough = approved.find((c) => !(c.summary ?? "").trim());
@@ -95,10 +117,14 @@ function instructorItem(B, p) {
   const pendingCur = cur.filter((c) => c.instructor_id === p.id && c.status === "pending" && alive.has(c.subject_id));
   const draft = drafts.find((d) => d.instructor_id === p.id && d.status === "pending");
   const waitSubs = missing.filter((sid) => !mine.some((c) => c.subject_id === sid && c.status === "pending"));
+  const myDepts = new Set(idepts.filter((d) => d.instructor_id === p.id).map((d) => d.department_id));
+  const outside = subs.filter((sid) => !cat.links.some((l) => l.subject_id === sid && myDepts.has(l.department_id))); // A1
+  const subName = (sid) => cat.subjects.find((x) => x.id === sid)?.name ?? "";
   const steps = finish([
     { key: "create", label: "강사 등록", done: true, go: ["instructors", p.id] },
-    { key: "dept", label: "학과·담당 과목", done: idepts.some((d) => d.instructor_id === p.id) && subs.length > 0,
-      note: subs.length ? `${subs.length}과목` : "", go: ["instructors", p.id], hint: "[정보 수정]에서 학과·담당 과목을 넣고 저장하세요" },
+    { key: "dept", label: "학과·담당 과목", done: idepts.some((d) => d.instructor_id === p.id) && subs.length > 0 && !outside.length,
+      note: outside.length ? `학과 밖 ${outside.length}과목` : subs.length ? `${subs.length}과목` : "", go: ["instructors", p.id],
+      hint: outside.length ? `[정보 수정]에서 '${outside.map(subName).join(", ")}'이(가) 든 학과를 넣고 저장하세요(학과에 없으면 커리큘럼을 낼 수 없음)` : "[정보 수정]에서 학과·담당 과목을 넣고 저장하세요" },
     { key: "listed", label: "홈페이지 노출", done: !!p.is_listed, go: ["instructors"], hint: `목록에서 '${p.name}' 홈페이지 노출을 켜고 사이트 적용하세요` },
     { key: "photo", label: "프로필 사진", done: !!p.photo_url && !draft, note: draft ? "확정 대기" : "", go: ["instructors", p.id],
       hint: draft ? "강사가 보낸 프로필을 확인하고 [확정]하세요" : "[정보 수정]에서 사진을 넣고 저장하세요" },
@@ -122,14 +148,21 @@ function vacationItem(B, v) {
   const steps = finish([
     { key: "create", label: "특강 만들기", done: true, go: ["vacation", v.id] },
     { key: "subjects", label: "과목 넣기", done: subs.length > 0, note: subs.length ? `${subs.length}과목` : "", go: ["vacation", v.id],
-      hint: "아래 왼쪽에서 특강 과목을 넣고 사이트 적용하세요" },
+      hint: "아래 왼쪽에서 특강 과목을 넣고 사이트 적용하세요(적용해야 공통 4단계를 쓸 수 있음)" },
     { key: "curriculum", label: "강사 커리큘럼", done: approved.length > 0, wait: !approved.length && !pending.length, need: "subjects",
       note: approved.length ? `확정 ${approved.length}건` : pending.length ? "확정 대기" : "강사 제출 대기",
       go: ["instructors", ...(pending[0] ? [pending[0].instructor_id, "curriculum", pending[0].subject_id, v.id] : [])],
       hint: pending.length ? "제출된 방학 특강 커리큘럼을 확인하고 [확정]하세요" : "강사가 방학 특강 커리큘럼을 내면 강사 팝업 커리큘럼 탭에서 확정합니다" },
     { key: "common", label: "공통 4단계", done: subs.length > 0 && !noCommon.length, need: "curriculum",
       note: subs.length ? `${subs.length - noCommon.length}/${subs.length}` : "", go: ["vacation", v.id, noCommon[0]],
-      hint: "오른쪽에서 이 특강의 공통 커리큘럼을 쓰고 사이트 적용하세요" },
+      hint: "오른쪽에서 이 특강의 공통 커리큘럼을 쓰고 사이트 적용하세요",
+      before: async () => {
+        const id = `vacation:${v.id}`;
+        if (!notApplied(id)) return true;
+        if (!confirm("이 특강에서 바꾼 과목 구성이 아직 사이트에 적용되지 않아, 새로 넣은 과목은 공통 4단계를 쓸 수 없습니다.\n지금 사이트 적용할까요?")) return true;
+        try { await applyTracked(id); toast("사이트에 적용했습니다. 이제 공통 4단계를 쓸 수 있습니다", 4000); } catch (e) { toast(e.message, 5000); return false; }
+        return true;
+      } },
     { key: "show", label: "홈페이지 공개", done: shown === v.id, note: shown && shown !== v.id ? "다른 특강 공개 중" : "", go: ["vacation", v.id],
       hint: "특강 설정에서 '홈페이지 노출'을 켜고 사이트 적용하세요(공개는 한 번에 하나)" },
   ]);
@@ -174,11 +207,19 @@ export function startFlow(id, name = "", kind = "subject") {
   refreshFlow();
 }
 
-function go(stepItem, steps) {
+function jump(where, hint) {
+  const hash = `#/${where.filter((v) => v != null && v !== "").map(encodeURIComponent).join("/")}`;
+  if (location.hash === hash) window.dispatchEvent(new HashChangeEvent("hashchange"));
+  else location.hash = hash;
+  if (hint) setTimeout(() => toast(hint, 7000), 700);
+}
+
+async function go(stepItem, steps) {
+  if (!stepItem.done && stepItem.before && !(await stepItem.before())) return; // 이 단계 전에 막히는 것(A1·A2·A3)을 네비에서 먼저 해결
   const need = stepItem.need && steps.find((x) => x.key === stepItem.need);
   // 앞 단계가 있어야 하는 단계(로드맵 ← 학과 구성 등): 그 앞 단계로 안내. 커리큘럼은 강사를 모르면 담당 강사 단계로
   if (stepItem.key === "curriculum" && stepItem.go[0] === "instructors" && stepItem.go.length > 1 && !stepItem.go[1]) return go(steps.find((x) => x.key === "instructor"), steps);
-  const target = need && !need.done && stepItem.key !== "curriculum" ? need : stepItem;
+  const target = need && !need.done ? need : stepItem;
   if (target !== stepItem) toast(`먼저 '${target.label}'을(를) 해주세요`, 4000);
   const hash = `#/${target.go.filter((v) => v != null && v !== "").map(encodeURIComponent).join("/")}`;
   if (location.hash === hash) window.dispatchEvent(new HashChangeEvent("hashchange"));

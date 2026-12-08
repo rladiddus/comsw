@@ -140,7 +140,7 @@ function profile(p, { msg, reload }) {
     }
     return sourceUrl;
   };
-  const ok = h("button", { type: "button", class: "btn primary" }, "확정");
+  const ok = h("button", { type: "button", class: "btn primary instant" }, "확정");
   ok.onclick = () => busy(ok, msg, async () => {
     const what = chosen === "source" ? "사진: 강사가 올린 원본을 그대로 공개합니다. 원본을 공개해도 되는지 강사에게 확인한 뒤 확정해주세요."
       : chosen === "ai" ? "사진: AI로 만든 사진을 공개합니다."
@@ -329,7 +329,7 @@ function curriculum(p, cat, { msg, reload, again, editBtn, aiHead }) {
     // 이번 제출: [확정](4단계일 때). 고친 것도 함께 확정
     let ok = null;
     if (pending) {
-      ok = h("button", { type: "button", class: "btn primary", disabled: w.steps.length !== 4 }, "확정");
+      ok = h("button", { type: "button", class: "btn primary instant", disabled: w.steps.length !== 4 }, "확정");
       ok.onclick = () => busy(ok, msg, async () => {
         if (w.steps.some((st) => !st.id && !st.written.trim())) throw new Error("새 단계에 원래 문구를 써주세요");
         if (!confirm(`${p.name} · ${title}을(를) 확정할까요? 이 4단계가 홈페이지에 바로 반영되고, 예전 검수본은 보관됩니다.`)) return;
@@ -418,7 +418,7 @@ function instructorForm(p, { cat, links, isubs, reload }) {
     : [h("span", { class: "muted" }, "고른 과목이 없습니다")]));
   drawSubjects();
   const field = (label, el) => h("label", { class: "form-field" }, h("b", {}, label), el);
-  const ok = h("button", { type: "button", class: "btn primary" }, "저장");
+  const ok = h("button", { type: "button", class: "btn primary instant" }, "저장");
   const body = h("div", { class: "modal-body" }, popMsg, h("div", { class: "modal-main" }, h("section", { class: "box", style: "margin:0" },
     h("div", { class: "inst-form" },
       h("div", {},

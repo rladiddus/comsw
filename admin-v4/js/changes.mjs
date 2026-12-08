@@ -100,7 +100,8 @@ function draw() {
   const cancel = allSaved ? null : h("button", { type: "button", class: "btn", onclick: () => run(cancel, msg, cancelAll) }, "취소");
   bar.hidden = false;
   bar.replaceChildren(
-    h("b", { class: "bar-title", title: "끌어서 옮길 수 있습니다(두 번 누르면 원래 자리)" }, h("span", { class: "drag-handle", "aria-hidden": "true" }, "⠿ "), allSaved ? "임시 저장한 변경이 있습니다" : "바뀐 설정이 있습니다"),
+    h("b", { class: "bar-title", title: "끌어서 옮길 수 있습니다(두 번 누르면 원래 자리)" }, h("span", { class: "drag-handle", "aria-hidden": "true" }, "⠿ "), allSaved ? `임시 저장한 변경 ${dirty.length}곳` : `적용 전 ${dirty.length}곳`),
+    h("span", { class: "bar-sub" }, "아직 홈페이지에 나가지 않았습니다. [사이트 적용]을 눌러야 반영됩니다."),
     h("span", { class: "muted" }, dirty.map((t) => t.title).filter(Boolean).join(", ")),
     msg, h("div", { class: "actions" }, cancel, first, apply));
 }
@@ -195,12 +196,15 @@ export function applyNotice(text, id, { msg, kind = "fail", state } = {}) {
 async function applyList(dirty, state) {
   const what = dirty.map((t) => t.title).filter(Boolean).join(", ");
   if (!confirm(`${what || "바뀐 설정"}을(를) ${dirty[0].applyLabel === "사이트 적용" ? "홈페이지에 반영" : dirty[0].applyLabel}할까요?`)) return;
-  for (const t of dirty) {
-    await t.apply(clone(state ?? t.read()));
-    await t.store.drop().catch(() => {});
-    t.saved = null;
-    t.baseline = clone(t.read());
-  }
+  data.applying.on = true;
+  try {
+    for (const t of dirty) {
+      await t.apply(clone(state ?? t.read()));
+      await t.store.drop().catch(() => {});
+      t.saved = null;
+      t.baseline = clone(t.read());
+    }
+  } finally { data.applying.on = false; }
   // 반영한 편집기는 빼고(화면이 다시 그리며 새로 등록), 화면을 다시 불러온다
   trackers = trackers.filter((t) => !dirty.includes(t));
   for (const t of dirty) t.onApplied?.();

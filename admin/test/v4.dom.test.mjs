@@ -726,9 +726,34 @@ test("학과·과목: [과목 생성]은 일반 과목으로 만들고, 방학 �
   assert.equal([...main.querySelectorAll("tr.pick")].filter((tr) => tr.textContent.includes("캐드1")).length, 1, "같은 이름 방학 특강 과목은 안 보임");
   [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "과목 생성").click();
   type(main.querySelector("input[aria-label='새 일반 과목 이름']"), "AI포토샵");
-  [...main.querySelectorAll("button")].find((b) => b.textContent === "만들기").click();
+  const make = [...main.querySelectorAll("button")].find((b) => b.textContent === "만들기");
+  assert.ok(make.classList.contains("instant"), "바로 반영 꼬리표(2026-12-08)");
+  document.querySelector(".toast")?.remove();
+  make.click();
   await flush();
   assert.deepEqual(calls.find(([n]) => n === "comsw_v4_create_subject")[1], { p_name: "AI포토샵", p_vacation: false });
+  assert.match(document.querySelector(".toast")?.textContent ?? "", /과목을 만들었습니다/, "끝나면 위쪽에 잠깐 안내");
+});
+
+test("저장 방식 표시(2026-12-08): 떠 있는 창은 '적용 전 N곳'과 아직 홈페이지에 안 나갔다는 안내, [사이트 적용] 중에는 바로 반영 안내를 띄우지 않음", async () => {
+  const data = await import("../../admin-v4/js/data.mjs");
+  const { track, check } = await import("../../admin-v4/js/changes.mjs");
+  const fake = db();
+  fake.rpc = async (name) => ({ data: name === "comsw_v4_unpublished" ? false : null, error: null });
+  await open("courses", undefined, fake);
+  const st = { v: 1 };
+  track({ id: "test:saveway", slot: "test", title: "시험 편집", baseline: { v: 1 }, read: () => st, write: (x) => { st.v = x.v; },
+    apply: async () => { await data.call("comsw_v4_save_department", { p_id: null, p_name: "x" }); } });
+  st.v = 2; check();
+  await flush();
+  const bar = document.querySelector(".change-bar");
+  assert.match(bar.textContent, /적용 전 1곳/);
+  assert.match(bar.textContent, /아직 홈페이지에 나가지 않았습니다/);
+  document.querySelector(".toast")?.remove();
+  const ok = globalThis.confirm; globalThis.confirm = () => true; dom.window.confirm = () => true;
+  try { barBtn("사이트 적용").click(); await flush(); } finally { globalThis.confirm = ok; }
+  assert.equal(document.querySelector(".toast"), null, "[사이트 적용] 안에서 부른 함수는 안내 안 띄움");
+  assert.equal(data.applying.on, false);
 });
 
 test("방학 특강: 설정 제목 옆 '공개' 스위치로 켜고 끄기(체크박스 문구 없음), 바꾸면 오른쪽 아래 창", async () => {

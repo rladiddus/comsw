@@ -68,6 +68,21 @@ export const myInstructor = async (uid) => (await all("instructors", (q) => q.eq
 // DB 함수 부르기. 실패하면 DB가 준 이유로 던진다(성공으로 보이지 않게).
 // 홈페이지에 반영하는 함수(V4 확정·저장·삭제·복원, [같이 반영]). 도는 동안 화면을 막는다.
 const publishes = (name) => name === "comsw_publish" || (name.startsWith("comsw_v4_") && name !== "comsw_v4_unpublished");
+// 누르면 바로 홈페이지까지 반영되는 함수(떠 있는 창 [사이트 적용]을 거치지 않음). 성공하면 잠깐 안내를 띄운다(2026-12-08).
+const INSTANT = {
+  comsw_v4_save_prereqs: "선수강 과목을 저장했습니다 · 홈페이지에 바로 반영",
+  comsw_v4_set_offline: "대면 수업 표시를 저장했습니다 · 홈페이지에 바로 반영",
+  comsw_v4_rename_subject: "과목 이름을 바꿨습니다 · 홈페이지에 바로 반영",
+  comsw_v4_delete_subject: "과목을 삭제했습니다 · 홈페이지에 바로 반영",
+  comsw_v4_restore_subject: "과목을 복원했습니다 · 학과·방학 특강에 다시 넣어주세요",
+  comsw_v4_create_subject: "과목을 만들었습니다 · 학과 구성에 넣고 사이트 적용하면 홈페이지에 나옵니다",
+  comsw_v4_save_department: "학과를 저장했습니다 · 홈페이지에 바로 반영",
+  comsw_v4_save_instructor: "강사 정보를 저장했습니다 · 홈페이지에 바로 반영",
+  comsw_v4_confirm_profile: "프로필을 확정했습니다 · 홈페이지에 바로 반영",
+  comsw_v4_confirm_curriculum: "커리큘럼을 확정했습니다 · 홈페이지에 바로 반영",
+  comsw_v4_save_vacation: "방학 특강을 저장했습니다 · 홈페이지에 바로 반영",
+};
+export const applying = { on: false }; // changes.mjs가 [사이트 적용] 하는 동안 켬
 export async function call(name, args = {}) {
   if (readOnly && !READ_RPCS.has(name)) throw new Error(READ_ONLY);
   const block = publishes(name) && typeof document !== "undefined" ? (await import("./ui.mjs")).blocker("사이트에 적용 중입니다") : null;
@@ -81,6 +96,7 @@ export async function call(name, args = {}) {
       : pending ? "기존 관리 화면에서 고치고 아직 홈페이지에 반영하지 않은 변경이 있어 멈췄습니다. 화면 위쪽 안내의 [같이 반영]을 누른 뒤 다시 해주세요."
       : error.message);
   }
+  if (INSTANT[name] && !applying.on && typeof document !== "undefined") (await import("./ui.mjs")).toast(INSTANT[name]);
   return data;
 }
 // 다른 곳에서 고치고 사이트에 반영하지 않은 변경이 있나(있으면 V4 확정이 멈춤). DB 준비 전이면 null.

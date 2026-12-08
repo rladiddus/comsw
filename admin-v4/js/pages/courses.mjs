@@ -83,7 +83,7 @@ export async function render({ main, params = [] }) {
       const preList = h("p", { class: "muted", style: "margin:6px 0 0;width:0;min-width:100%;overflow-wrap:anywhere" });
       const drawPre = () => { const n = prereqOf(s.id).map(nameOf).filter(Boolean); preList.textContent = n.length ? `선수강: ${n.join(", ")}` : ""; preList.hidden = !n.length; };
       drawPre();
-      const preBtn = h("button", { type: "button", class: "btn", style: "white-space:nowrap;margin-top:8px", onclick: () => {
+      const preBtn = h("button", { type: "button", class: "btn instant", style: "white-space:nowrap;margin-top:8px", onclick: () => {
         const cand = earlierOf(s.id, deptId);
         if (!cand.length) { popMsg.replaceChildren(note("로드맵에서 이 과목 앞에 있는 과목이 없습니다.")); return; }
         const rank = (id) => { const i = cand.findIndex((x) => x.id === id); return i < 0 ? Infinity : i; };
@@ -104,7 +104,7 @@ export async function render({ main, params = [] }) {
         s.relink_needed ? note("복원한 과목입니다. 학과나 방학 특강에 다시 넣기 전에는 홈페이지에 나오지 않습니다.") : null,
         h("button", { type: "button", class: "btn", style: "white-space:nowrap", onclick: (e) => busy(e.currentTarget, popMsg, () => openPrep(baseName(s.name))) }, `공통 준비물(${baseName(s.name)})`),
         h("div", {}, preBtn), preList,
-        withDelete ? h("div", { style: "margin-top:10px" }, h("button", { type: "button", class: "btn danger", onclick: (e) => busy(e.currentTarget, popMsg, async () => {
+        withDelete ? h("div", { style: "margin-top:10px" }, h("button", { type: "button", class: "btn danger instant", onclick: (e) => busy(e.currentTarget, popMsg, async () => {
           const d = deptsOf(s.id), v = vacsOf(s.id);
           const where = [d.length ? `학과: ${d.join(", ")}` : "", v.length ? `방학 특강: ${v.join(", ")}` : ""].filter(Boolean).join("\n") || "연결된 학과·방학 특강 없음";
           if (!confirm(`'${s.name}' 과목을 삭제할까요?\n\n빠지는 곳\n${where}\n\n자료는 보관되고 홈페이지에는 바로 반영됩니다.`)) return;
@@ -144,7 +144,7 @@ export async function render({ main, params = [] }) {
         catch (e) { offBox.checked = !on; popMsg.replaceChildren(note(e.message || String(e))); }
         finally { offBox.disabled = false; }
       } });
-      pop.dlg.querySelector(".modal-head h3").append(h("label", { style: "display:inline-flex;align-items:center;gap:6px;margin-left:14px;font-weight:600;font-size:14px;cursor:pointer" }, offBox, "대면수업"));
+      pop.dlg.querySelector(".modal-head h3").append(h("label", { class: "instant", style: "display:inline-flex;align-items:center;gap:6px;margin-left:14px;font-weight:600;font-size:14px;cursor:pointer" }, offBox, "대면수업"));
       // 왼쪽 칸은 '공통 준비물(과목)' 버튼이 한 줄에 들어갈 만큼 넓게(최소 240px)
       pop.dlg.style.setProperty("--picks", "minmax(240px, max-content)");
       pop.dlg.classList.add("modal-fit"); // 높이는 내용만큼(빈 아래쪽 없이), 화면보다 크면 안에서 스크롤
@@ -166,7 +166,7 @@ export async function render({ main, params = [] }) {
     const renamePopup = (s, done) => {
       const popMsg = h("div");
       const input = h("input", { value: s.name, "aria-label": "과목 이름", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
-      const ok = h("button", { type: "button", class: "btn primary" }, "수정");
+      const ok = h("button", { type: "button", class: "btn primary instant" }, "수정");
       const pop = modal("과목명 수정", h("section", { class: "box", style: "margin:0" }, popMsg,
         h("label", { class: "form-field" }, h("b", {}, "과목 이름"), input),
         h("p", { class: "muted" }, "바꾸면 학과 커리큘럼·로드맵·강사 소개 등 사이트 전체에서 새 이름이 보입니다(바로 반영). 같은 종류(일반/방학 특강) 안에서 겹치는 이름은 쓸 수 없습니다."),
@@ -230,7 +230,7 @@ export async function render({ main, params = [] }) {
     const deptPopup = (d) => {
       const popMsg = h("div");
       const input = h("input", { value: d?.name ?? "", "aria-label": "학과 이름", placeholder: "예: 게임학과", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
-      const ok = h("button", { type: "button", class: "btn primary" }, d ? "수정" : "추가");
+      const ok = h("button", { type: "button", class: "btn primary instant" }, d ? "수정" : "추가");
       const pop = modal(d ? "학과명 수정" : "학과 추가", h("section", { class: "box", style: "margin:0" }, popMsg,
         h("label", { class: "step", style: "display:block" }, h("b", {}, "학과 이름"), input),
         h("p", { class: "muted" }, d ? "바꾸면 사이트 전체에서 새 이름이 보입니다(바로 반영)." : "추가하면 바로 반영되고, 학과 구성에서 과목을 넣을 수 있습니다."),
@@ -288,7 +288,7 @@ export async function render({ main, params = [] }) {
         // 일반 과목 만들기(방학 특강 과목과 이름이 같아도 다른 과목). 만든 뒤 학과 구성에서 학과에 넣는다.
         const m = h("div");
         const input = h("input", { "aria-label": "새 일반 과목 이름", placeholder: "예: AI포토샵", style: "width:100%" });
-        const ok = h("button", { type: "button", class: "btn primary" }, "만들기");
+        const ok = h("button", { type: "button", class: "btn primary instant" }, "만들기");
         ok.onclick = () => busy(ok, m, async () => {
           if (!input.value.trim()) throw new Error("과목 이름을 입력해주세요");
           await data.call("comsw_v4_create_subject", { p_name: input.value.trim(), p_vacation: false });
@@ -302,7 +302,7 @@ export async function render({ main, params = [] }) {
         view = data.hasDeleteColumn(cat.subjects)
           ? [box(`삭제된 과목 ${gone.length}개`, note("복원하면 과목과 자료만 돌아옵니다. 학과·방학 특강·순서·홈페이지 노출은 다시 연결해야 합니다."),
             table([["과목", (s) => s.name], ["삭제한 때", (s) => new Date(s.deleted_at).toLocaleString("ko-KR")],
-              ["", (s) => h("button", { type: "button", class: "btn", onclick: (e) => busy(e.currentTarget, msg, async () => {
+              ["", (s) => h("button", { type: "button", class: "btn instant", onclick: (e) => busy(e.currentTarget, msg, async () => {
                 if (!confirm(`'${s.name}' 과목을 복원할까요? 과목과 자료만 돌아오고, 학과·방학 특강에는 다시 넣어야 합니다.`)) return;
                 await data.call("comsw_v4_restore_subject", { p_id: s.id });
                 state.tab = "subjects"; reload();

@@ -89,7 +89,7 @@ export async function render({ main }) {
     const namePopup = (v) => {
       const popMsg = h("div");
       const input = h("input", { value: v?.name ?? "", "aria-label": "방학 특강 이름", placeholder: "예: 2027년 여름방학특강", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
-      const ok = h("button", { type: "button", class: "btn primary" }, v ? "수정" : "추가");
+      const ok = h("button", { type: "button", class: "btn primary instant" }, v ? "수정" : "추가");
       const pop = modal(v ? "방학 특강 이름 수정" : "새 방학 특강", h("section", { class: "box", style: "margin:0" }, popMsg,
         h("label", { class: "step", style: "display:block" }, h("b", {}, "방학 특강 이름"), input),
         h("p", { class: "muted" }, v ? "바꾸면 사이트 전체에서 새 이름이 보입니다(바로 반영)." : "추가하면 바로 만들어지고, 과목을 넣어 구성할 수 있습니다(공개는 꺼진 채로)."),
@@ -148,7 +148,7 @@ export async function render({ main }) {
       const input = h("input", { "aria-label": "새 방학 특강 과목 이름", placeholder: "예: 여름방학 포토샵", style: "width:100%" });
       // 넣을 방학 특강(선택): 고르면 만들자마자 그 특강 과목 구성에 넣어 바로 반영
       const into = h("select", { "aria-label": "넣을 방학 특강" }, h("option", { value: "" }, "특강에 넣지 않음"), cat.vacations.map((v) => h("option", { value: v.id }, `${v.name}에 넣기`)));
-      const ok = h("button", { type: "button", class: "btn primary" }, "만들기");
+      const ok = h("button", { type: "button", class: "btn primary instant" }, "만들기");
       ok.onclick = () => busy(ok, m, async () => {
         if (!input.value.trim()) throw new Error("과목 이름을 입력해주세요");
         const id = await data.call("comsw_v4_create_subject", { p_name: input.value.trim(), p_vacation: true });

@@ -386,3 +386,7 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .site-spot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 8px; font-size: 12px; color: var(--muted, #777); }
 .site-spot b { color: var(--fg, #333); font-weight: 600; }
 .site-spot a { white-space: nowrap; }
+/* 저장 방식 표시(2026-12-08): 누르면 바로 홈페이지까지 반영되는 버튼·체크에 '바로 반영' 꼬리표, 끝나면 위쪽에 잠깐 안내 */
+.instant::after { content: "바로 반영"; display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.5; vertical-align: middle; background: #fff4e5; color: #b45309; border: 1px solid #f5d49b; }
+.toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 10000; padding: 10px 18px; border-radius: 8px; background: #1f2d24; color: #fff; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.change-bar .bar-sub { display: block; font-size: 12px; color: #b45309; }

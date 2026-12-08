@@ -24,7 +24,8 @@ const matKey = (i) => `${i.cat}|${i.content.replace(/\s/g, "").toLowerCase()}`;
 let state = { dept: null, scope: "general", subject: null };
 const editors = new Map(); // `${set}|${subject}` → { steps, mat, unit } 지금 편집 중
 
-export async function render({ main, session }) {
+export async function render({ main, session, params = [] }) {
+  if (params[0]) state = { dept: params[0], scope: "general", subject: params[1] ?? null }; // 내 할 일: #/mine/학과/과목
   editors.clear(); // 화면을 새로 열면 편집기도 새로(떠 있는 창 등록이 다시 되도록)
   main.replaceChildren(head("내 커리큘럼", "수업할 과목마다 1~4단계 커리큘럼과 준비물을 작성해 학과장에게 제출합니다. 학과장이 확정해야 홈페이지에 나옵니다."));
   const body = h("div");

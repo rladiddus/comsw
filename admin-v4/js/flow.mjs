@@ -16,6 +16,7 @@ let dock = null;
 let on = false;
 let seq = 0;
 let chip = "all";
+let teacher = null; // 강사 계정이면 그 uid(내 할 일 알약만)
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? "null") ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 못 해도 지금 화면은 그대로 */ } };
@@ -193,36 +194,24 @@ const progress = (it) => {
     it.polish.map((x) => x.label).join(", "), d != null && it.confirm ? `${d}일` : ""].filter(Boolean).join(" · ");
 };
 
-// 미완료 알약 + 목록
-function drawDock(items) {
+export const LATE_DAYS = 7; // 확정 대기를 이만큼 두면 빨갛게
+const isLate = (it) => it.confirm && (days(it.since) ?? 0) >= LATE_DAYS;
+
+// 알약 + 목록(학과장: 미완료, 강사: 내 할 일). fill(list, close)가 목록 내용을 그린다
+function drawDock({ text, clear, late, title, fill }) {
   if (!dock) {
     dock = h("div", { class: "flow-dock" });
     document.body.append(dock);
     const at = read(PILL, null);
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) place(at.x, at.y);
   }
-  const counted = items.filter((it) => it.counted).length;
   const pop = dock.querySelector(".flow-pop");
   const wasOpen = !!pop && !pop.hidden;
-  const pill = h("button", { type: "button", class: `flow-pill${counted ? "" : " clear"}`, "aria-expanded": String(wasOpen), title: "끌어서 옮길 수 있습니다" },
-    counted ? `미완료 ${counted}` : "미완료 없음");
-  const list = h("div", { class: "flow-pop", hidden: !wasOpen, role: "dialog", "aria-label": "미완료 목록" });
-  const drawList = () => {
-    const shown = items.filter((it) => (chip === "all" ? true : it.cats.includes(chip)));
-    const n = (c) => items.filter((it) => (c === "all" ? it.counted : it.cats.includes(c))).length;
-    const hiddenN = read(HIDE, []).length;
-    list.replaceChildren(
-      h("div", { class: "flow-chips" }, CHIPS.map(([c, label]) => h("button", { type: "button", class: `flow-chip${c === "wait" ? " gray" : ""}`, "aria-pressed": String(chip === c),
-        onclick: () => { chip = c; drawList(); } }, `${label} ${n(c)}`))),
-      shown.length ? h("ul", { class: "flow-items" }, shown.map((it) => h("li", { class: it.counted ? "" : "gray" },
-        h("button", { type: "button", class: "flow-item", onclick: () => { list.hidden = true; pill.setAttribute("aria-expanded", "false"); startFlow(it.id, it.name, it.kind); } },
-          h("span", { class: "flow-kind" }, KIND[it.kind]), h("b", null, it.name), h("small", null, progress(it))),
-        h("button", { type: "button", class: "flow-x", title: "목록에서 숨기기(이 브라우저)", "aria-label": `${it.name} 숨기기`,
-          onclick: () => { write(HIDE, [...new Set([...read(HIDE, []), keyOf(it)])]); refreshFlow(); } }, "×"))))
-        : h("p", { class: "muted" }, "해당하는 항목이 없습니다."),
-      hiddenN ? h("button", { type: "button", class: "flow-unhide", onclick: () => { write(HIDE, []); refreshFlow(); } }, `숨긴 항목 ${hiddenN}개 다시 보기`) : null);
-  };
-  drawList();
+  const pill = h("button", { type: "button", class: `flow-pill${clear ? " clear" : ""}${late ? " late" : ""}`, "aria-expanded": String(wasOpen),
+    title: late ? `확정 대기를 ${LATE_DAYS}일 넘게 둔 항목이 있습니다 · 끌어서 옮길 수 있습니다` : "끌어서 옮길 수 있습니다" }, text);
+  const list = h("div", { class: "flow-pop", hidden: !wasOpen, role: "dialog", "aria-label": title });
+  const close = () => { list.hidden = true; pill.setAttribute("aria-expanded", "false"); };
+  fill(list, close);
   // 끌기: 조금이라도 움직이면 끌기, 아니면 누르기(목록 열고 닫기)
   pill.onpointerdown = (e) => {
     const r = dock.getBoundingClientRect();
@@ -248,6 +237,64 @@ function drawDock(items) {
   };
   dock.replaceChildren(list, pill);
 }
+
+// 학과장: 미완료 알약
+function headDock(items) {
+  const counted = items.filter((it) => it.counted).length;
+  const drawList = (list, close) => {
+    const shown = items.filter((it) => (chip === "all" ? true : it.cats.includes(chip)));
+    const n = (c) => items.filter((it) => (c === "all" ? it.counted : it.cats.includes(c))).length;
+    const hiddenN = read(HIDE, []).length;
+    list.replaceChildren(
+      h("div", { class: "flow-chips" }, CHIPS.map(([c, label]) => h("button", { type: "button", class: `flow-chip${c === "wait" ? " gray" : ""}`, "aria-pressed": String(chip === c),
+        onclick: () => { chip = c; drawList(list, close); } }, `${label} ${n(c)}`))),
+      shown.length ? h("ul", { class: "flow-items" }, shown.map((it) => h("li", { class: [it.counted ? "" : "gray", isLate(it) ? "late" : ""].join(" ").trim() },
+        h("button", { type: "button", class: "flow-item", onclick: () => { close(); startFlow(it.id, it.name, it.kind); } },
+          h("span", { class: "flow-kind" }, KIND[it.kind]), h("b", null, it.name), h("small", null, progress(it))),
+        h("button", { type: "button", class: "flow-x", title: "목록에서 숨기기(이 브라우저)", "aria-label": `${it.name} 숨기기`,
+          onclick: () => { write(HIDE, [...new Set([...read(HIDE, []), keyOf(it)])]); refreshFlow(); } }, "×"))))
+        : h("p", { class: "muted" }, "해당하는 항목이 없습니다."),
+      hiddenN ? h("button", { type: "button", class: "flow-unhide", onclick: () => { write(HIDE, []); refreshFlow(); } }, `숨긴 항목 ${hiddenN}개 다시 보기`) : null);
+  };
+  drawDock({ text: counted ? `미완료 ${counted}` : "미완료 없음", clear: !counted, late: items.some(isLate), title: "미완료 목록", fill: drawList });
+}
+
+// 강사: 내 할 일(커리큘럼을 안 낸 담당 과목, 프로필 사진). 제출하고 확정을 기다리는 것은 회색으로(숫자에 안 셈)
+export async function teacherItems(uid) {
+  const me = await data.myInstructor(uid);
+  if (!me) return [];
+  const [cat, myDepts, mySubs, rows, drafts] = await Promise.all([
+    data.catalog(), data.all("instructor_departments", (q) => q.eq("instructor_id", me.id)), data.instructorSubjects(me.id),
+    data.curricula((q) => q.eq("instructor_id", me.id)), data.all("instructor_profile_drafts", (q) => q.eq("instructor_id", me.id)).catch(() => []),
+  ]);
+  const vac = new Set(cat.vacations.map((v) => v.id));
+  const live = new Map(data.general(cat).filter((s) => !s.is_vacation).map((s) => [s.id, s]));
+  const deptIds = new Set(myDepts.map((d) => d.department_id));
+  const out = [];
+  for (const { subject_id: sid } of mySubs) {
+    const s = live.get(sid);
+    if (!s) continue;
+    const mine = rows.filter((c) => c.subject_id === sid && !vac.has(c.set_id));
+    if (mine.some((c) => c.status === "approved")) continue;
+    const sent = mine.some((c) => c.status === "pending");
+    const dept = cat.links.find((l) => l.subject_id === sid && deptIds.has(l.department_id))?.department_id;
+    out.push({ name: s.name, note: sent ? "제출함 · 학과장 확정 대기" : "1~4단계를 써서 학과장에게 제출해 주세요", counted: !sent, go: ["mine", dept, sid] });
+  }
+  const draft = drafts.find((d) => d.status === "pending");
+  if (draft) out.push({ name: "내 프로필", note: "제출함 · 학과장 확정 대기", counted: false, go: ["profile"] });
+  else if (!me.photo_url) out.push({ name: "내 프로필", note: "프로필 사진을 넣고 제출해 주세요", counted: true, go: ["profile"] });
+  return out;
+}
+function teacherDock(items) {
+  const counted = items.filter((it) => it.counted).length;
+  drawDock({ text: counted ? `내 할 일 ${counted}` : "할 일 없음", clear: !counted, late: false, title: "내 할 일",
+    fill: (list, close) => list.replaceChildren(items.length
+      ? h("ul", { class: "flow-items" }, items.map((it) => h("li", { class: it.counted ? "" : "gray" },
+        h("button", { type: "button", class: "flow-item", onclick: () => { close(); location.hash = `#/${it.go.filter(Boolean).map(encodeURIComponent).join("/")}`; } },
+          h("b", { style: "grid-column:1/-1" }, it.name), h("small", null, it.note)))))
+      : h("p", { class: "muted" }, "지금 할 일이 없습니다. 담당 과목 커리큘럼이 모두 확정되었습니다.")) });
+}
+
 function place(x, y) {
   const w = window.innerWidth || 1200; const hgt = window.innerHeight || 800;
   dock.style.left = `${Math.min(Math.max(0, x), w - 120)}px`;
@@ -291,13 +338,19 @@ function drawNav(x, st) {
 export async function refreshFlow() {
   if (!on) return;
   const n = ++seq;
+  if (teacher) {
+    let items = [];
+    try { items = await teacherItems(teacher); } catch (e) { console.error(e); return; }
+    if (n === seq && on) teacherDock(items);
+    return;
+  }
   let B = null;
   try { B = await bundle(); } catch (e) { console.error(e); return; }
   if (n !== seq) return;
   let items = [];
   try { items = await pendingItems(B); } catch (e) { console.error(e); }
   if (n !== seq || !on) return;
-  drawDock(items);
+  headDock(items);
   const x = load();
   if (!x.list.length) { if (bar) bar.hidden = true; document.body.classList.remove("flow-on"); return; }
   const curF = x.list.find((f) => keyOf(f) === x.cur) ?? x.list[0];
@@ -311,18 +364,19 @@ export async function refreshFlow() {
   drawNav(x, st);
 }
 
-// 관리 화면을 열면 켠다(학과장·관리자·옵저버). 메뉴를 옮기거나 홈페이지 반영이 끝나면 다시 확인.
+// 관리 화면을 열면 켠다(학과장·관리자·옵저버 = 미완료 알약·진행 네비, 강사 = 내 할 일 알약). 메뉴를 옮기거나 저장·반영이 끝나면 다시 확인.
 const onHash = () => setTimeout(refreshFlow, 600);
 const onChanged = () => setTimeout(refreshFlow, 300);
-export function initFlow() {
+export function initFlow({ teacherUid = null } = {}) {
   if (on) return;
   on = true;
+  teacher = teacherUid;
   window.addEventListener("hashchange", onHash);
   window.addEventListener("comsw:changed", onChanged);
   refreshFlow();
 }
 export function stopFlow() {
-  on = false; seq++;
+  on = false; seq++; teacher = null;
   window.removeEventListener("hashchange", onHash);
   window.removeEventListener("comsw:changed", onChanged);
   bar?.remove(); bar = null; dock?.remove(); dock = null;

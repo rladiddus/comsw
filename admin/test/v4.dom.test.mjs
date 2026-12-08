@@ -2502,6 +2502,50 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
   assert.equal(document.body.classList.contains("flow-on"), false);
 });
 
+test("내 할 일 알약(강사)·오래된 확정 대기(2026-12-08): 안 낸 과목·프로필 사진만 세고, 누르면 그 화면으로", async () => {
+  const fake = db();
+  const old = new Date(Date.now() - 10 * 86400000).toISOString();
+  const extra = {
+    instructor_subjects: [{ instructor_id: "i1", subject_id: "s1" }, { instructor_id: "i1", subject_id: "s2" }, { instructor_id: "i1", subject_id: "s3" }],
+    instructor_curricula: [
+      { id: "c2", instructor_id: "i1", set_id: "set1", subject_id: "s1", step_label: "1단계", written: "검수본", summary: "요약", status: "approved", sort_order: 0 },
+      { id: "c3", instructor_id: "i1", set_id: "set1", subject_id: "s3", step_label: "1단계", written: "제출", status: "pending", sort_order: 0, updated_at: old },
+    ],
+  };
+  const base = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? fakeSupabase({ ...extra }).from(t) : base(t));
+  data.useDb(fake);
+  const { teacherItems, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
+  const items = await teacherItems("u1");
+  assert.deepEqual(items.map((x) => [x.name, x.counted, x.go.filter(Boolean).join("/")]), [
+    ["캐드2", true, "mine/d1/s2"], ["아트 드로잉", false, "mine/s3"], ["내 프로필", true, "profile"]], "확정된 캐드1은 빠지고, 제출한 아트 드로잉은 회색");
+  const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
+  Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage, HashChangeEvent: dom.window.HashChangeEvent });
+  try {
+    for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
+    initFlow({ teacherUid: "u1" });
+    await flush(); await flush();
+    const pill = document.querySelector(".flow-pill");
+    assert.equal(pill.textContent, "내 할 일 2");
+    pill.click();
+    [...document.querySelectorAll(".flow-pop .flow-item")][0].click();
+    assert.equal(dom.window.location.hash, "#/mine/d1/s2");
+    assert.equal(document.querySelector(".flow-nav"), null, "강사에게는 진행 네비 없음");
+    stopFlow();
+    // 학과장: 아트 드로잉 확정 대기 10일 → 알약 빨강
+    initFlow();
+    await flush(); await flush();
+    assert.ok(document.querySelector(".flow-pill").classList.contains("late"), "7일 넘은 확정 대기");
+    document.querySelector(".flow-pill").click();
+    const late = [...document.querySelectorAll(".flow-pop li.late")].map((li) => li.textContent);
+    assert.ok(late.some((x) => /아트 드로잉.*10일/.test(x)), late.join(" | "));
+  } finally {
+    stopFlow();
+    for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
+    Object.assign(globalThis, saved);
+  }
+});
+
 test("방학 특강 주소로 열기(2026-12-08): #/vacation/특강/과목 → 그 특강, 그 과목", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   changes.resetTracking();

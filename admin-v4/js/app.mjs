@@ -60,7 +60,7 @@ export function startApp({ role, email, uid, displayName }) {
   window.addEventListener("hashchange", route);
   window.addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
   route();
-  if (role !== "teacher") initFlow(); // 하단 진행 네비(새 과목)
+  initFlow(role === "teacher" ? { teacherUid: uid } : {}); // 학과장: 미완료 알약·하단 진행 네비, 강사: 내 할 일 알약
 }
 
 export function stopApp() {

@@ -1181,6 +1181,73 @@ test("하단 메뉴 켜기·끄기 스위치, 학과 알약 끌어서 순서·�
   document.querySelectorAll("dialog").forEach((d) => d.remove());
 });
 
+test("강사 계정 연결·담당 방학 과목(2026-12-08): '직접 작성' 칸, [계정 연결]로 쌤톡 회원 고르기(★ 같은 이름, 옮기기), 담당 방학 과목은 특강 칸에서 대신 쓰기", async () => {
+  globalThis.confirm = () => true;
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const extra = {
+    subjects: [{ id: "s1", name: "캐드1", sort_order: 0 }, { id: "s2", name: "캐드2", sort_order: 1 }, { id: "s3", name: "아트 드로잉", sort_order: 2 },
+      { id: "s9", name: "파이썬(방학)", is_vacation: true, sort_order: 3 }],
+    vacation_set_subjects: [{ set_id: "v1", subject_id: "s1" }, { set_id: "v1", subject_id: "s9" }],
+    instructors: [{ id: "i1", name: "김강사", is_listed: true, account_uid: "u1" }, { id: "i2", name: "김신입", is_listed: false, account_uid: null }],
+    instructor_subjects: [{ instructor_id: "i1", subject_id: "s1" }, { instructor_id: "i1", subject_id: "s9" }],
+  };
+  const ex = fakeSupabase(extra);
+  const base = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? ex.from(t) : base(t));
+  const rpcs = [];
+  const baseRpc = fake.rpc.bind(fake);
+  fake.rpc = async (name, args) => { rpcs.push([name, args]); return name === "comsw_submit_curriculum" ? { data: 4, error: null } : baseRpc(name, args); };
+  data.useMembers(async () => [{ uid: "u1", name: "김강사", username: "kim", majors: ["건축"] }, { uid: "u2", name: "김 신입", username: "new", majors: [] }, { uid: "u3", name: "가나다", username: "abc", majors: [] }]);
+  try {
+    const main = await open("instructors", undefined, fake);
+    const row = (name) => [...main.querySelectorAll("tr.pick")].find((tr) => tr.textContent.startsWith(name));
+    assert.match(row("김강사").textContent, /가능/);
+    assert.match(row("김신입").textContent, /학과장이 대신 씀/);
+    // 담당 방학 과목: 그 과목이 든 방학 특강 칸
+    row("김강사").click();
+    await flush();
+    let dlg = document.querySelector("dialog.modal");
+    [...dlg.querySelectorAll(".tabs button")].find((b) => b.textContent === "커리큘럼").click();
+    const pick = [...dlg.querySelectorAll(".picks button")].find((b) => b.textContent.includes("파이썬(방학) · 2026 겨울"));
+    assert.ok(pick, "담당 방학 과목 칸");
+    pick.click();
+    dlg.querySelectorAll("textarea").forEach((a, i) => { a.value = `특강 ${i + 1}`; a.dispatchEvent(new dom.window.Event("input")); });
+    await changes.applyTracked("curriculum:i1|s9|v1|1"); await flush(); await flush(); await flush();
+    const sub = rpcs.find(([n]) => n === "comsw_submit_curriculum")[1];
+    assert.deepEqual([sub.p_set_id, sub.p_vacation, sub.p_instructor_id, sub.p_subjects[0].subject_id], ["v1", true, "i1", "s9"], "방학 특강으로 대신 제출");
+    [...document.querySelectorAll("dialog.modal")].at(-1).querySelector(".modal-head button").click(); // 닫기(고치던 자료 work도 정리)
+    // 계정 연결
+    row("김신입").click();
+    await flush();
+    dlg = document.querySelector("dialog.modal");
+    [...dlg.querySelectorAll("button")].find((b) => b.textContent === "계정 연결").click();
+    await flush(); await flush();
+    const acc = [...document.querySelectorAll("dialog.modal")].at(-1);
+    const names = [...acc.querySelectorAll("tbody tr")].map((tr) => tr.cells[0].textContent);
+    assert.deepEqual(names, ["★ 김 신입", "가나다", "김강사"], "같은 이름 먼저, 연결된 회원은 아래");
+    assert.match(acc.textContent, /김강사 강사에 연결됨/);
+    [...acc.querySelectorAll("tbody tr")][0].querySelector("button").click();
+    await flush(); await flush();
+    assert.deepEqual(ex.calls.filter(([k]) => k === "update").map((c) => c.slice(1)), [["instructors", "i2", { account_uid: "u2" }]]);
+    // 다른 강사에 연결된 회원 고르기 = 묻고 옮김
+    document.querySelectorAll("dialog").forEach((d) => d.remove());
+    const main2 = await open("instructors", undefined, fake);
+    [...main2.querySelectorAll("tr.pick")].find((tr) => tr.textContent.startsWith("김신입")).click();
+    await flush();
+    [...document.querySelector("dialog.modal").querySelectorAll("button")].find((b) => b.textContent === "계정 연결 ✓").click();
+    await flush(); await flush();
+    const acc2 = [...document.querySelectorAll("dialog.modal")].at(-1);
+    [...acc2.querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes("김강사")).querySelector("button").click();
+    await flush(); await flush();
+    assert.deepEqual(ex.calls.filter(([k]) => k === "update").slice(1).map((c) => c.slice(2)), [["i1", { account_uid: null }], ["i2", { account_uid: "u1" }]]);
+  } finally {
+    data.useMembers(null);
+    for (const d of [...document.querySelectorAll("dialog.modal")].reverse()) [...d.querySelectorAll(".modal-head button")].find((x) => x.textContent === "닫기")?.click(); // 강사 팝업 상태(keep)도 정리
+    document.querySelectorAll("dialog").forEach((d) => d.remove());
+  }
+});
+
 test("강사 정보 담당 과목: 고른 과목만 알약(× 빼기), [과목 검색] 팝업에서 거르고 골라 더함", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const main = await open("instructors");

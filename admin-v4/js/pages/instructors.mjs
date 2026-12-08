@@ -1,7 +1,7 @@
 // 강사: 목록(홈페이지 노출 스위치·이번 제출) → 강사를 누르면 팝업(프로필 / 커리큘럼: 왼쪽 과목, 오른쪽 내용). 이번 제출만 보고, AI는 버튼으로만, [확정] = 그 한 건만 공개.
 import * as data from "../data.mjs";
 import { startFlow } from "../flow.mjs";
-import { h, head, box, table, tabs, pill, media, dl, fill, empty, note, busy, publishBanner, modal, toggleSwitch, pickImage, filterBar, hasText, sourcePhoto, siteSpot } from "../ui.mjs";
+import { h, head, box, table, tabs, pill, media, dl, fill, empty, note, fail, busy, publishBanner, modal, toggleSwitch, pickImage, filterBar, hasText, sourcePhoto, siteSpot } from "../ui.mjs";
 import { curriculumUnits, stepState } from "../rules.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
 import { track, isTracked, unsaved, untrack, check, canSwitch } from "../changes.mjs";
@@ -38,7 +38,7 @@ export async function render({ main, params = [] }) {
       ["이름", (p) => p.name],
       ["학과", (p) => p.depts.join(", ") || "—"],
       ["홈페이지 노출", (p) => toggleSwitch(listed[p.id], `${p.name} 홈페이지 노출([사이트 적용] 때 반영, 계정 로그인과는 상관없음)`, (next) => { listed[p.id] = next; draw(); })],
-      ["계정", (p) => (p.account_uid ? "연결" : pill("미연결", "neutral"))],
+      ["직접 작성", (p) => (p.account_uid ? "가능" : pill("학과장이 대신 씀", "neutral"))], // 쌤톡 계정이 연결돼야 강사가 직접 씀
       ["이번 제출", (p) => {
         const n = p.units.filter((u) => u.pending.length).length;
         const marks = [p.draft && pill("프로필"), n && pill(`커리큘럼 ${n}건`)].filter(Boolean);
@@ -67,6 +67,7 @@ export async function render({ main, params = [] }) {
       const editBtn = h("button", { type: "button", class: "btn primary", hidden: true }, "수정");
       // 프로필 탭: [정보 수정] = 학과장·관리자가 강사 정보를 직접 고침(바로 반영)
       const infoBtn = h("button", { type: "button", class: "btn primary", hidden: true, onclick: () => instructorForm(p, { cat, links, isubs, reload }) }, "정보 수정");
+      const accountBtn = h("button", { type: "button", class: "btn", hidden: true, onclick: () => accountForm(p, view, reload) }, p.account_uid ? "계정 연결 ✓" : "계정 연결");
       const aiHead = h("button", { type: "button", class: "btn", hidden: true }, "AI 문장 다듬기"); // 수정 중일 때 [수정] 왼쪽
       const again = () => {
         inner.replaceChildren(popMsg,
@@ -75,6 +76,7 @@ export async function render({ main, params = [] }) {
           h("div", { class: "modal-main" }, keep.tab === "profile" ? h("section", { class: "box profile-box" }, profile(p, { msg: popMsg, reload })) : curriculum(p, cat, { msg: popMsg, reload, again, editBtn, aiHead })));
         if (keep.tab === "profile") { editBtn.hidden = true; aiHead.hidden = true; }
         infoBtn.hidden = keep.tab !== "profile";
+        accountBtn.hidden = keep.tab !== "profile";
       };
       again();
       pop?.close();
@@ -84,7 +86,7 @@ export async function render({ main, params = [] }) {
       pop = modal(p.name, inner, {
         beforeClose: () => !p.units.some((u) => unsaved(`curriculum:${u.key}`)) || confirm("임시 저장하지 않은 바뀐 내용이 있습니다. 닫으면 사라집니다. 닫을까요?"),
         onClose: () => { for (const u of p.units) { untrack(`curriculum:${u.key}`); work.delete(u.key); } keep.id = null; keep.edit = null; pop = null; shownPop = null; redrawPop = null; },
-        actions: [infoBtn, aiHead, editBtn],
+        actions: [accountBtn, infoBtn, aiHead, editBtn],
       });
       shownPop = pop.dlg;
       // 모든 강사 팝업이 같은 너비: 왼쪽 과목 칸 = 가장 긴 과목 이름이 다 보이는 너비, 오른쪽 = 단계 4개
@@ -184,7 +186,7 @@ function profile(p, { msg, reload }) {
 function unitTitleOf(u, cat) {
   const subj = cat.subjects.find((x) => x.id === u.subject_id)?.name ?? "(삭제된 과목)";
   const vac = cat.vacations.find((v) => v.id === u.set_id);
-  return `${subj} · ${vac ? vac.name : "일반"}`;
+  return `${subj} · ${vac ? vac.name : u.vacation ? "방학 특강" : "일반"}`;
 }
 
 // 담당 과목은 제출 전에도 강사 팝업에 보인다. 작성용 일반 탭은 강사 소속 학과와 과목이
@@ -204,6 +206,19 @@ function instructorUnits(person, submitted, assignments, departmentLinks, cat) {
       subject_id: a.subject_id, set_id: set?.id ?? null, vacation: false, approved: [], pending: [] };
   });
   // 담당에서 뺀 과목(일반)의 자료는 지우지 않고 '담당 아님'으로 맨 아래. 검수할 제출이 있으면 그대로 위에. 방학 특강은 담당과 상관없음.
+  // 담당 과목 중 방학 과목(학과에 없는 과목)은 그 과목이 든 방학 특강마다 빈 칸(학과장이 대신 쓰기). 특강에 없으면 안내 칸
+  const vacIds = new Set(cat.vacations.map((v) => v.id));
+  const vacAssigned = assignments.filter((a) => a.instructor_id === person.id && !subjects.has(a.subject_id)
+    && cat.subjects.some((x) => x.id === a.subject_id && x.is_vacation && !x.deleted_at));
+  for (const a of vacAssigned) {
+    const sets = cat.vacLinks.filter((l) => l.subject_id === a.subject_id && vacIds.has(l.set_id)).map((l) => l.set_id);
+    if (!sets.length && !existing.some((u) => u.subject_id === a.subject_id)) {
+      placeholders.push({ key: `${person.id}|${a.subject_id}|novac|1`, instructor_id: person.id, subject_id: a.subject_id, set_id: null, vacation: true, approved: [], pending: [] });
+    }
+    for (const sid of sets) if (!existing.some((u) => u.subject_id === a.subject_id && u.set_id === sid)) {
+      placeholders.push({ key: `${person.id}|${a.subject_id}|${sid}|1`, instructor_id: person.id, subject_id: a.subject_id, set_id: sid, vacation: true, approved: [], pending: [] });
+    }
+  }
   const mine = new Set(assigned.map((a) => a.subject_id));
   const vacs = new Set(cat.vacations.map((v) => v.id));
   for (const u of existing) u.off = !u.vacation && !vacs.has(u.set_id) && !u.pending.length && !mine.has(u.subject_id);
@@ -363,8 +378,9 @@ function instructorLink(p, u, cat) {
 function newCurriculum(p, u, cat, { msg, reload, again, editBtn }) {
   if (editBtn) editBtn.hidden = true;
   const title = unitTitleOf(u, cat);
-  if (!u.set_id) return box(null, h("h3", {}, title),
-    note("이 담당 과목이 강사의 소속 학과에 연결되어 있지 않거나 학과의 일반 커리큘럼 탭이 없습니다. 학과·과목의 학과 구성에 과목을 넣은 뒤 다시 열어주세요."));
+  if (!u.set_id) return box(null, h("h3", {}, title), u.vacation
+    ? note("이 방학 과목이 들어간 방학 특강이 없습니다. 방학 특강 메뉴에서 특강에 과목을 넣은 뒤 다시 열어주세요.")
+    : note("이 담당 과목이 강사의 소속 학과에 연결되어 있지 않거나 학과의 일반 커리큘럼 탭이 없습니다. 학과·과목의 학과 구성에 과목을 넣은 뒤 다시 열어주세요."));
   const base = { steps: Array.from({ length: 4 }, () => ({ written: "", media_url: "" })) };
   if (!work.has(u.key)) work.set(u.key, JSON.parse(JSON.stringify(base)));
   const state = work.get(u.key);
@@ -376,7 +392,7 @@ function newCurriculum(p, u, cat, { msg, reload, again, editBtn }) {
     write: (x) => { work.set(u.key, JSON.parse(JSON.stringify(x))); redrawPop?.(); },
     apply: async (x) => {
       if (x.steps.length !== 4 || x.steps.some((s) => !s.written.trim())) throw new Error("1~4단계 수업 내용을 모두 써주세요");
-      await data.call("comsw_submit_curriculum", { p_set_id: u.set_id, p_vacation: false, p_instructor_id: p.id,
+      await data.call("comsw_submit_curriculum", { p_set_id: u.set_id, p_vacation: !!u.vacation, p_instructor_id: p.id,
         p_subjects: [{ subject_id: u.subject_id, steps: x.steps.map((s, i) => ({ step_label: `${i + 1}단계`, written: s.written.trim(), media_url: s.media_url || "" })) }] });
     },
     onApplied: () => { work.delete(u.key); reload(); },
@@ -394,6 +410,47 @@ function newCurriculum(p, u, cat, { msg, reload, again, editBtn }) {
         h("h4", {}, "원래 문구"), h("textarea", { rows: 6, value: step.written, "aria-label": `${label} 원래 문구`,
           oninput: (e) => { step.written = e.target.value; } }), image);
     })));
+}
+
+// [계정 연결] 팝업(2026-12-08): 쌤톡 교육부 회원 중 이 강사의 계정을 고름(★ = 이름이 같음). 연결하면 강사가 직접 '내 커리큘럼'·'내 프로필'을 씀.
+// 바로 반영(홈페이지와는 상관없음). 다른 강사에 연결된 회원을 고르면 묻고 옮긴다.
+function accountForm(p, people, reload) {
+  const msg = h("div");
+  const list = h("div");
+  const search = h("input", { type: "search", placeholder: "이름·아이디 검색", "aria-label": "쌤톡 회원 검색", oninput: () => draw() });
+  const key = (x) => String(x ?? "").replace(/\s+/g, "");
+  let members = null;
+  const owner = (uid) => people.find((x) => x.account_uid === uid);
+  const save = (btn, uid) => busy(btn, msg, async () => {
+    const other = uid ? owner(uid) : null;
+    if (other && other.id !== p.id && !confirm(`이 계정은 '${other.name}' 강사에 연결돼 있습니다. '${p.name}' 강사로 옮길까요?`)) return;
+    if (!uid && !confirm(`'${p.name}' 강사의 계정 연결을 풀까요? 이 강사는 더는 직접 쓸 수 없고 학과장이 대신 씁니다.`)) return;
+    await data.linkAccount(p.id, uid, other?.id ?? null);
+    pop.close();
+    reload();
+  });
+  const draw = () => {
+    if (!members) return;
+    const q = key(search.value);
+    const same = (m) => key(m.name) === key(p.name);
+    const rows = members.filter((m) => !q || key(m.name).includes(q) || key(m.username).includes(q))
+      .sort((a, b) => Number(same(b)) - Number(same(a)) || Number(!!owner(a.uid)) - Number(!!owner(b.uid)) || a.name.localeCompare(b.name, "ko"));
+    list.replaceChildren(rows.length ? table([
+      ["쌤톡 회원", (m) => `${same(m) ? "★ " : ""}${m.name}`],
+      ["아이디", (m) => m.username || "—"],
+      ["쌤톡 학과", (m) => m.majors.join(", ") || "—"],
+      ["지금", (m) => (owner(m.uid)?.id === p.id ? pill("이 강사에 연결됨") : owner(m.uid) ? pill(`${owner(m.uid).name} 강사에 연결됨`, "neutral") : "—")],
+      ["", (m) => (owner(m.uid)?.id === p.id ? "" : h("button", { type: "button", class: "btn small instant", onclick: (e) => save(e.currentTarget, m.uid) }, "연결"))],
+    ], rows) : empty("맞는 쌤톡 회원이 없습니다"));
+  };
+  const unlink = p.account_uid ? h("button", { type: "button", class: "btn", onclick: (e) => save(e.currentTarget, null) }, "연결 풀기") : null;
+  const pop = modal(`${p.name} 계정 연결`, h("div", { class: "modal-body" },
+    note(p.account_uid ? "이 강사는 쌤톡 계정이 연결되어 있어 직접 '내 커리큘럼'·'내 프로필'을 씁니다. 다른 회원을 고르면 바꿉니다."
+      : "쌤톡 교육부 회원 중 이 강사를 고르면 연결됩니다(★ = 이름이 같음). 연결하면 강사가 직접 커리큘럼·프로필을 써서 제출합니다. 연결하지 않으면 학과장이 대신 씁니다."),
+    msg, search, list), { actions: unlink ? [unlink] : [] });
+  list.replaceChildren(h("p", { class: "muted" }, "쌤톡 회원을 불러오는 중..."));
+  data.teacherMembers().then((m) => { members = m; draw(); })
+    .catch((e) => list.replaceChildren(fail(`쌤톡 회원 목록을 불러오지 못했습니다: ${e.message}`)));
 }
 
 // 강사 추가·정보 수정 팝업(학과장·관리자가 직접 입력, [저장]하면 바로 반영). p = 기존 강사(없으면 새로)

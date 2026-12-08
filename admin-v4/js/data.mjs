@@ -174,6 +174,21 @@ export async function dropTeacherDraft(instructorId, kind, target) {
   if (error) throw new Error(error.message);
 }
 
+// 강사 ↔ 쌤톡 계정 연결(2026-12-08, 예전 관리 화면 '계정 연결'을 V4로): instructors.account_uid.
+// 연결된 강사만 '내 커리큘럼'·'내 프로필'을 직접 쓴다. 학과장·관리자만 바꿈(staff_all), 한 계정은 한 강사에만(unique). 홈페이지와는 상관없음.
+let membersFn = null;
+export const useMembers = (fn) => { membersFn = fn; }; // 테스트용
+export const teacherMembers = async () => (membersFn ?? (await import("../../admin/js/ssamtalk-members.mjs")).loadTeacherMembers)();
+export async function linkAccount(instructorId, uid, from = null) {
+  if (readOnly) throw new Error(READ_ONLY);
+  const put = async (id, v) => {
+    const { error } = await db.from("instructors").update({ account_uid: v }).eq("id", id);
+    if (error) throw new Error(error.code === "23505" ? "이미 다른 강사에 연결된 계정입니다" : error.message);
+  };
+  if (from && from !== instructorId) await put(from, null); // 다른 강사에 연결돼 있던 계정이면 거기서 먼저 뺌
+  await put(instructorId, uid);
+}
+
 // 학과장 작성 보관함(v4_drafts): 공통 커리큘럼·준비물 등. 저장은 여기까지(공개 안 됨).
 export async function upsertDraft(kind, target, payload) {
   if (readOnly) return { error: READ_ONLY };

@@ -376,7 +376,7 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .prep-img.busy { opacity: .5; pointer-events: none; }
 .prep-img input[type=file] { display: none; }
 /* 사이트 편집 > 로드맵(2026-12-08): 미리보기를 넓게, 색 네모를 누르면 색 고르기, 로고 칸에 바로 끌어다 놓기 */
-.two.roadmap-two { grid-template-columns: minmax(300px, .7fr) minmax(0, 1.3fr); }
+.two.roadmap-two { grid-template-columns: minmax(300px, 1fr) minmax(0, 717px); }
 .color-swatch { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
 .logo-drop { position: relative; min-height: 120px; padding: 12px; border: 1px dashed var(--line); }
 .logo-drop img { width: auto; max-width: 100%; max-height: 110px; margin: 0 auto; }

@@ -28,12 +28,13 @@ const oldest = (rows) => rows.map((r) => r.updated_at ?? r.created_at).filter(Bo
 
 // 한 번에 읽는 자료(알약·네비가 같이 씀)
 async function bundle() {
-  const [cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps] = await Promise.all([
+  const [cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, prepNone] = await Promise.all([
     data.catalog(), data.roadmap(), data.all("instructor_subjects"), data.curricula(), data.weeks(), data.prepItems(), data.prereqs().catch(() => []),
     data.instructors(), data.instructorDepartments(), data.profileDrafts().catch(() => []), data.settings().catch(() => []),
     data.all("v4_vacation_steps").catch(() => []), // 방학 특강 공통은 일반 공통(subject_weeks)과 따로
+    data.prepNone(), // 준비물 없음으로 정한 기준 과목
   ]);
-  return { cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, vac: new Set(cat.vacations.map((v) => v.id)) };
+  return { cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, prepNone, vac: new Set(cat.vacations.map((v) => v.id)) };
 }
 
 // 단계에 상태를 붙인다: done | wait(강사 제출 대기) | now(지금 할 첫 단계) | todo. blocked = 앞 단계(need)가 아직
@@ -71,7 +72,9 @@ function subjectItem(B, s) {
       hint: pending.length ? "제출된 커리큘럼을 확인하고 [확정]하세요" : "강사가 제출하면 여기서 확정합니다. 대신 쓰려면 4단계를 쓰고 [학과장에게 제출]하세요" },
     { key: "common", label: "공통 4단계", done: weeks.some((w) => w.subject_id === s.id && !w.set_id), need: "curriculum", go: ["courses", "subjects", s.id],
       hint: "과목 팝업에서 공통 4단계를 확인하고 사이트 적용하세요" },
-    { key: "prep", label: "준비물", done: prep.some((i) => members.has(i.subject_id)), go: ["prep", base] },
+    { key: "prep", label: "준비물", done: prep.some((i) => members.has(i.subject_id)) || B.prepNone.has(base),
+      note: !prep.some((i) => members.has(i.subject_id)) && B.prepNone.has(base) ? "없음" : "", go: ["prep", base],
+      hint: "준비물을 넣고 사이트 적용하거나, 준비물이 없는 과목이면 [준비물 없음]을 체크하세요" },
   ]);
   const polish = [];
   const rough = approved.find((c) => !(c.summary ?? "").trim());

@@ -185,6 +185,14 @@ export async function dropDraft(kind, target) {
   const { error } = await db.from("v4_drafts").delete().eq("kind", kind).eq("target", target);
   if (error) throw new Error(error.message);
 }
+// 준비물 없음 표시(2026-12-08): 기준 과목마다 학과장 보관함(v4_drafts kind 'prep-none'). 홈페이지와 상관없이 미완료 건수에서만 뺀다.
+export const prepNone = async () => new Set((await all("v4_drafts", (q) => q.eq("kind", "prep-none")).catch(() => [])).map((r) => r.target));
+export async function setPrepNone(base, on) {
+  if (readOnly) throw new Error(READ_ONLY);
+  if (on) { const { error } = await upsertDraft("prep-none", base, { on: true }); if (error) throw new Error(error); }
+  else await dropDraft("prep-none", base);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("comsw:changed"));
+}
 // 일반 과목 = 학과·과목에서 만든 과목(+ 예전 자료로 학과에 들어 있는 과목). 방학 특강 과목은 방학 특강 메뉴에만.
 export const general = (cat) => live(cat.subjects).filter((s) => !s.is_vacation || cat.links.some((l) => l.subject_id === s.id));
 export const roadmap = async () => {

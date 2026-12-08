@@ -437,3 +437,4 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .flow-unhide { border: 0; background: none; color: var(--muted, #888); text-decoration: underline; margin-top: 6px; cursor: pointer; font-size: 12px; }
 /* 진행 네비가 펼쳐져 있는 동안 내용이 가려지지 않게 */
 body.flow-on #content { padding-bottom: 110px; }
+.prep-none { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; cursor: pointer; }

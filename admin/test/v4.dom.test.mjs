@@ -2546,6 +2546,39 @@ test("내 할 일 알약(강사)·오래된 확정 대기(2026-12-08): 안 낸 �
   }
 });
 
+test("준비물 없음(2026-12-08): 체크하면 학과장 보관함에 바로 저장, 진행 네비 ⑦ 완료·미완료에서 빠짐, 풀면 되돌림", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  changes.resetTracking();
+  const fake = db();
+  data.useDb(fake);
+  const { flowStatus } = await import("../../admin-v4/js/flow.mjs");
+  const prepState = async () => (await flowStatus("s3")).steps.find((x) => x.key === "prep");
+  assert.equal((await prepState()).done, false);
+  const main = document.getElementById("content");
+  await (await import("../../admin-v4/js/pages/prep.mjs")).render({ main, params: ["아트 드로잉"] });
+  await flush(); await flush();
+  const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
+  const box = dlg.querySelector(".prep-none input");
+  assert.ok(box && !box.checked);
+  box.checked = true; box.dispatchEvent(new dom.window.Event("change"));
+  await flush();
+  assert.ok(fake.calls.some(([k, t, row]) => k === "upsert" && t === "v4_drafts" && row?.kind === "prep-none" && row?.target === "아트 드로잉"), "바로 저장");
+  assert.match(dlg.textContent, /준비물 없음으로 표시했습니다/);
+  assert.match(main.textContent, /없음 · 확인함/, "목록에도 표시");
+  box.checked = false; box.dispatchEvent(new dom.window.Event("change"));
+  await flush();
+  assert.ok(fake.calls.some(([k, t, q]) => k === "delete" && t === "v4_drafts" && q?.kind === "prep-none" && q?.target === "아트 드로잉"), "풀면 지움");
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  // 표시가 있으면 ⑦ 완료(없음)
+  const marked = db();
+  const base = marked.from.bind(marked);
+  marked.from = (t) => (t === "v4_drafts" ? fakeSupabase({ v4_drafts: [{ kind: "prep-none", target: "아트 드로잉", payload: { on: true } }] }).from(t) : base(t));
+  data.useDb(marked);
+  const st = await prepState();
+  assert.equal(st.done, true);
+  assert.equal(st.note, "없음");
+});
+
 test("방학 특강 주소로 열기(2026-12-08): #/vacation/특강/과목 → 그 특강, 그 과목", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   changes.resetTracking();

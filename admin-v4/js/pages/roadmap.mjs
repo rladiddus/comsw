@@ -4,7 +4,7 @@
 // 바꾸면 떠 있는 창 [임시 저장] / [사이트 적용](이 학과 로드맵만 공개, 예전 단계는 보관).
 // 학과 탭: 이름(단계 수), 끌어서(키보드 Alt+←/→) 홈페이지 로드맵의 위→아래 순서를 바꿈(2026-11-26, 학과 순서와는 따로).
 import * as data from "../data.mjs";
-import { h, head, box, fill, empty, note, busy, publishBanner } from "../ui.mjs";
+import { h, head, box, fill, empty, note, busy, publishBanner, siteSpot } from "../ui.mjs";
 import { deptOrder, roadmapLabel } from "../rules.mjs";
 import { track, unsaved, applyNotice } from "../changes.mjs";
 import { moveItem } from "./dept-layout.mjs";
@@ -223,7 +223,7 @@ export async function render({ main }) {
             : applyNotice("이 학과는 아직 홈페이지에 로드맵이 없습니다. 아래 내용으로 만들려면 [이대로 사이트 적용]을 누르세요.", `roadmap:${dept.id}`, { msg, kind: "note" }),
           note("과목을 끌어서 로드맵 순서를 바꿉니다(학과·과목 순서는 그대로). 과목 사이 [+]를 켜면 두 과목이 한 단계로 묶입니다."),
           list.length ? chain : empty("이 학과에 과목이 없습니다")),
-        groups.length ? box("로드맵 단계(홈페이지에 보이는 모양)", note("이름 끝 숫자만 다른 과목은 '이름 1~6'으로, 다른 과목은 줄을 나눠 보여 줍니다."),
+        groups.length ? box("로드맵 단계(홈페이지에 보이는 모양)", siteSpot("전체 수업(로드맵) 과목 이름 아래 회색 글(요약)", "roadmap.html"), note("이름 끝 숫자만 다른 과목은 '이름 1~6'으로, 다른 과목은 줄을 나눠 보여 줍니다."),
           h("div", { class: "steps" }, groups.map(card))) : null);
     };
     track({

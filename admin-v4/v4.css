@@ -382,3 +382,7 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .logo-drop img { width: auto; max-width: 100%; max-height: 110px; margin: 0 auto; }
 .logo-drop.over { outline: 2px solid var(--accent, #3D67B7); background: #eef3fb; }
 .logo-drop-hint { font-size: 12px; color: var(--muted, #888); }
+/* 이 글이 홈페이지 어디에 나오는지(2026-12-08) */
+.site-spot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 8px; font-size: 12px; color: var(--muted, #777); }
+.site-spot b { color: var(--fg, #333); font-weight: 600; }
+.site-spot a { white-space: nowrap; }

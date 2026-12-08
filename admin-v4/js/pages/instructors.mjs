@@ -1,6 +1,6 @@
 // 강사: 목록(홈페이지 노출 스위치·이번 제출) → 강사를 누르면 팝업(프로필 / 커리큘럼: 왼쪽 과목, 오른쪽 내용). 이번 제출만 보고, AI는 버튼으로만, [확정] = 그 한 건만 공개.
 import * as data from "../data.mjs";
-import { h, head, box, table, tabs, pill, media, dl, fill, empty, note, busy, publishBanner, modal, toggleSwitch, pickImage, filterBar, hasText, sourcePhoto } from "../ui.mjs";
+import { h, head, box, table, tabs, pill, media, dl, fill, empty, note, busy, publishBanner, modal, toggleSwitch, pickImage, filterBar, hasText, sourcePhoto, siteSpot } from "../ui.mjs";
 import { curriculumUnits, stepState } from "../rules.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
 import { track, isTracked, unsaved, untrack, check, canSwitch } from "../changes.mjs";
@@ -235,6 +235,8 @@ function curriculum(p, cat, { msg, reload, again, editBtn, aiHead }) {
     const title = `${subj.get(u.subject_id) ?? "(삭제된 과목)"} · ${vac ? setName.get(u.set_id) : "일반"}`;
     const top = h("div", {}, h("div", { class: "row" }, h("h3", {}, title),
       h("div", { class: "actions" }, u.off ? pill("담당 아님", "neutral") : null, pill(u.pending.length ? "이번 제출(검수 전)" : "검수 완료", u.pending.length ? "" : "neutral"), pill(st.label, st.kind))),
+      vac ? siteSpot("방학 특강 페이지 › 강사 커리큘럼(홈페이지 문구, 비면 원래 문구)", "vacation.html")
+        : siteSpot("강사별 커리큘럼 › 강사 › 과목 단계(홈페이지 문구, 비면 원래 문구)", "Curriculum_full.html?view=instructors"),
       u.off ? note("담당 과목이 아니라서 홈페이지 강사 소개에 나오지 않습니다(자료는 보관). 프로필의 [정보 수정]에서 담당 과목에 넣으면 다시 나옵니다.") : null);
     const editing = !u.pending.length && keep.edit === u.key;
     // 팝업 위쪽 [수정]: 검수 완료일 때만(보기 ↔ 고치기)
@@ -369,6 +371,8 @@ function newCurriculum(p, u, cat, { msg, reload, again, editBtn }) {
     onApplied: () => { work.delete(u.key); reload(); },
   });
   return box(null, h("div", { class: "row" }, h("h3", {}, title), pill("아직 제출 전", "neutral")),
+    cat.vacations.some((v) => v.id === u.set_id) ? siteSpot("방학 특강 페이지 › 강사 커리큘럼(확정 후)", "vacation.html")
+      : siteSpot("강사별 커리큘럼 › 강사 › 과목 단계(확정 후)", "Curriculum_full.html?view=instructors"),
     note("이 강사의 담당 과목입니다. 학과장·관리자가 4단계를 대신 작성해 제출하면 검수 전 자료로 저장됩니다. 이후 이 화면에서 확정할 수 있습니다."),
     h("div", { class: "steps" }, state.steps.map((step, i) => {
       const label = `${i + 1}단계`;

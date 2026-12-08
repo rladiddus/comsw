@@ -2364,3 +2364,15 @@ test("사이트 편집 로드맵(2026-12-08): [수정] 없이 바로 — 색 네
   assert.equal(save[1].p_tab, "roadmap");
   assert.deepEqual(save[1].p, { color_a: "#112233", color_b: "#FFE684", logo_url: "https://img/pick.png" }, "잘못 친 색은 안 바뀜");
 });
+
+test("홈페이지 어디에 나오는지(2026-12-08): 학과 구성 과정내용·로드맵 요약 칸에 위치와 [홈페이지에서 보기] 링크", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const spots = (main) => [...main.querySelectorAll(".site-spot a")].map((a) => a.getAttribute("href"));
+  const courses = await open("courses");
+  await flush();
+  assert.ok(spots(courses).includes("../Curriculum_onepage.html"), "학과 구성 → 학과 커리큘럼 표");
+  assert.equal(courses.querySelector(".site-spot a").getAttribute("target"), "_blank");
+  const roadmap = await open("roadmap");
+  await flush();
+  assert.ok(spots(roadmap).includes("../roadmap.html"), "로드맵 단계 → 전체 수업");
+});

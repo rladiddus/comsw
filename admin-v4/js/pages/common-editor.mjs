@@ -4,7 +4,7 @@
 // 바꾸면 떠 있는 창: [임시 저장](공개 안 됨) / [사이트 적용](그 과목만 공개). AI는 버튼으로만, 결과는 고칠 수 있는 초안.
 import * as data from "../data.mjs";
 import { driveThumbnail } from "../../../admin/js/drive.mjs";
-import { h, box, pill, media, busy, note, fail, empty } from "../ui.mjs";
+import { h, box, pill, media, busy, note, fail, empty, siteSpot } from "../ui.mjs";
 import { curriculumUnits, stepState, STEPS } from "../rules.mjs";
 import { track, applyNotice } from "../changes.mjs";
 
@@ -144,6 +144,7 @@ export function commonEditor(subject, cat, current, { msg, reload, set = null, e
         return h("div", { class: "side-list" },
           box(`강사(${set ? set.name : "일반"} · 검수 완료만)`, pickList, ...extraLeft),
           box(null, h("div", { class: "row" }, h("h3", { style: "margin:0" }, `${set ? `${set.name} ` : ""}공통 4단계`), editing ? h("div", { class: "actions" }, bringBtn, aiBtn) : null),
+            set ? siteSpot("방학 특강 페이지 › 과목 단계", "vacation.html") : siteSpot("전체 수업(로드맵) 과목 팝업 '단계별 설명' · 학과별 자료 단계 카드", "roadmap.html"),
             draftNote,
             h("div", { class: "steps", style: "margin-top:10px" }, st.steps.map(stepCard))));
       };

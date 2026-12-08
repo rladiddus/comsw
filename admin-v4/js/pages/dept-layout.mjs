@@ -3,7 +3,7 @@
 // 과정내용: 직접 쓰거나 [AI 정리](체크한 과목만, 과목마다 고른 2·3·4줄로). 비어 있으면 공통 4단계로 먼저 채워 둔다.
 // 바꾸면 떠 있는 창 [임시 저장]/[사이트 적용]. 과목 정보는 모든 학과가 같이 쓴다.
 import * as data from "../data.mjs";
-import { h, box, note, fail, busy, pill } from "../ui.mjs";
+import { h, box, note, fail, busy, pill, siteSpot } from "../ui.mjs";
 import { track } from "../changes.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
 
@@ -167,6 +167,7 @@ export function deptLayout(dept, ordered, allSubjects, { cat, reload, stepPill, 
         h("button", { type: "button", class: "btn", onclick: rename }, "학과명 수정"),
         activeSwitch ? h("span", { class: "actions", title: "끄면 홈페이지에서 이 학과를 숨깁니다" }, h("span", { class: "muted" }, "공개"), activeSwitch) : null, add),
       h("div", { class: "actions" }, h("span", { class: "pill neutral" }, "이 순서 = 학과별 커리큘럼·로드맵 순서"), aiBtn)),
+    siteSpot("학과 커리큘럼 표(기간·과정내용·프로그램·학습수준 칸)", "Curriculum_onepage.html"),
     note("손잡이(⠿)를 끌어서 순서를 바꿉니다. 기간·과정내용·프로그램·학습수준은 공개 '학과 커리큘럼'에 나오고, 같은 과목을 쓰는 모든 학과에 함께 바뀝니다. 과정내용은 직접 쓰거나 체크한 과목만 [AI 정리](공통 단계, 없으면 강사 자료 초안, 그것도 없으면 적힌 글을 칸 오른쪽 아래에서 고른 2·3·4줄로). 과목 이름을 누르면 공통 커리큘럼이 열립니다."),
     listEl);
 }

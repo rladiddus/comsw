@@ -53,7 +53,14 @@ const save = (x) => {
   write(KEY, { cur: x.cur, folded: !!x.folded });
   if (JSON.stringify(x.list) !== JSON.stringify(shared.list)) { shared.list = x.list; storeShared(); }
 };
-const hide = async (key) => { await pullShared(); shared.hidden = [...new Set([...shared.hidden, key])]; await storeShared(); };
+async function finishItem(key, name) {
+  if (!confirm(`'${name}'을(를) 끝낼까요?\n진행 네비에서 닫고 미완료 목록에서도 뺍니다(아래 '끝낸 항목 다시 보기'로 되돌림).`)) return;
+  await pullShared();
+  shared.hidden = [...new Set([...shared.hidden, key])];
+  shared.list = shared.list.filter((f) => keyOf(f) !== key);
+  await storeShared();
+  refreshFlow();
+}
 const keyOf = (f) => `${f.kind}:${f.id}`;
 const days = (t) => (t ? Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 86400000)) : null);
 const oldest = (rows) => rows.map((r) => r.updated_at ?? r.created_at).filter(Boolean).sort()[0] ?? null;
@@ -96,7 +103,8 @@ function subjectItem(B, s) {
   const deptName = (id) => cat.departments.find((d) => d.id === id)?.name ?? "";
   const steps = finish([
     { key: "create", label: "과목 만들기", done: true, go: ["courses", "subjects", s.id] },
-    { key: "dept", label: "학과 구성", done: depts.length > 0, note: depts.map(deptName).join(", "),
+    { key: "dept", label: "학과 구성", done: depts.length > 0,
+      note: depts.length && !cat.departments.some((d) => depts.includes(d.id) && d.is_active !== false) ? "비공개 학과에만 있음" : depts.map(deptName).join(", "),
       go: ["courses", "depts", ...(depts[0] ? [depts[0]] : [])], hint: depts.length ? null : `학과를 고르고 [과목 추가]에서 '${s.name}'을(를) 체크한 뒤 사이트 적용하세요` },
     { key: "roadmap", label: "로드맵", done: !!(step && (step.summary ?? "").trim()), note: step ? ((step.summary ?? "").trim() ? "" : "단계 문구 없음") : "",
       need: "dept", go: ["roadmap", depts[0], s.id], hint: `'${s.name}' 단계 카드에 문구를 쓰거나 [AI 요약] 뒤 사이트 적용하세요` },
@@ -211,6 +219,7 @@ export async function flowStatus(id, kind = "subject", B = null) {
 
 // 분류: confirm(확정 대기) · polish(다듬기 필요) · steps(단계 미완료, 지금 할 수 있는 단계가 있음) · wait(강사 제출 대기). counted = 알약 숫자에 셈
 function classify(it) {
+  if (it.excluded) return { ...it, cats: ["excluded"], counted: false };
   const cats = [];
   if (it.confirm) cats.push("confirm");
   if (it.polish.length) cats.push("polish");
@@ -223,7 +232,11 @@ function classify(it) {
 // 알약 목록에 올릴 것 전부. 숨긴 강사(홈페이지 숨김)는 확정할 게 있을 때만, 방학 특강은 공개 중이거나 아직 만드는 중(②~④ 미완료)일 때만.
 export async function pendingItems(B = null) {
   B ??= await bundle();
-  const subjects = data.general(B.cat).filter((s) => !s.is_vacation).map((s) => subjectItem(B, s));
+  // 제외된 과목(2026-12-08 사용자 결정): 공개 학과에 없는 과목(학과에 없음·비공개 학과에만 있음). 진행 중 목록에 있으면 신규 과목으로 보고 계속 셈
+  const active = new Set(B.cat.departments.filter((d) => d.is_active !== false).map((d) => d.id));
+  const tracked = new Set(shared.list.map(keyOf));
+  const subjects = data.general(B.cat).filter((s) => !s.is_vacation).map((s) => ({ ...subjectItem(B, s),
+    excluded: !tracked.has(`subject:${s.id}`) && !B.cat.links.some((l) => l.subject_id === s.id && active.has(l.department_id)) }));
   const people = B.ins.map((p) => instructorItem(B, p)).filter((it) => B.ins.find((p) => p.id === it.id).is_listed || it.confirm);
   const vacs = B.cat.vacations.map((v) => vacationItem(B, v)).filter((it) => it.shown || it.steps.slice(1, 4).some((x) => !x.done));
   const hidden = new Set(shared.hidden);
@@ -242,6 +255,7 @@ async function changeList(fn) {
 export function startFlow(id, name = "", kind = "subject") {
   return changeList((x) => {
     if (!x.list.some((f) => f.id === id && f.kind === kind)) x.list.push({ kind, id, name });
+    shared.hidden = shared.hidden.filter((k) => k !== keyOf({ kind, id })); // 끝낸 것을 다시 시작하면 미완료로 되살림
     x.cur = keyOf({ kind, id }); x.folded = false;
   });
 }
@@ -267,7 +281,7 @@ async function go(stepItem, steps) {
 }
 
 const KIND = { subject: "과목", instructor: "강사", vacation: "방학 특강" };
-const CHIPS = [["all", "전체"], ["confirm", "확정 대기"], ["polish", "다듬기 필요"], ["steps", "단계 미완료"], ["wait", "강사 제출 대기"]];
+const CHIPS = [["all", "전체"], ["confirm", "확정 대기"], ["polish", "다듬기 필요"], ["steps", "단계 미완료"], ["wait", "강사 제출 대기"], ["excluded", "제외된 과목"]];
 const progress = (it) => {
   const done = it.steps.filter((s) => s.done).length;
   const stuck = it.steps.findIndex((s) => !s.done);
@@ -325,19 +339,19 @@ function drawDock({ text, clear, late, title, fill }) {
 function headDock(items) {
   const counted = items.filter((it) => it.counted).length;
   const drawList = (list, close) => {
-    const shown = items.filter((it) => (chip === "all" ? true : it.cats.includes(chip)));
+    const shown = items.filter((it) => (chip === "all" ? !it.excluded : it.cats.includes(chip))); // 제외된 과목은 그 칩에서만
     const n = (c) => items.filter((it) => (c === "all" ? it.counted : it.cats.includes(c))).length;
     const hiddenN = shared.hidden.length;
     list.replaceChildren(
-      h("div", { class: "flow-chips" }, CHIPS.map(([c, label]) => h("button", { type: "button", class: `flow-chip${c === "wait" ? " gray" : ""}`, "aria-pressed": String(chip === c),
+      h("div", { class: "flow-chips" }, CHIPS.map(([c, label]) => h("button", { type: "button", class: `flow-chip${c === "wait" || c === "excluded" ? " gray" : ""}`, "aria-pressed": String(chip === c),
         onclick: () => { chip = c; drawList(list, close); } }, `${label} ${n(c)}`))),
       shown.length ? h("ul", { class: "flow-items" }, shown.map((it) => h("li", { class: [it.counted ? "" : "gray", isLate(it) ? "late" : ""].join(" ").trim() },
         h("button", { type: "button", class: "flow-item", onclick: () => { close(); startFlow(it.id, it.name, it.kind); } },
           h("span", { class: "flow-kind" }, KIND[it.kind]), h("b", null, it.name), h("small", null, progress(it))),
-        h("button", { type: "button", class: "flow-x", title: "목록에서 숨기기(이 브라우저)", "aria-label": `${it.name} 숨기기`,
-          onclick: async () => { await hide(keyOf(it)); refreshFlow(); } }, "×"))))
+        it.excluded ? null : h("button", { type: "button", class: "flow-x", title: "끝내기: 미완료에서 뺌(학과장·관리자 공유)", "aria-label": `${it.name} 끝내기`,
+          onclick: () => finishItem(keyOf(it), it.name) }, "끝내기"))))
         : h("p", { class: "muted" }, "해당하는 항목이 없습니다."),
-      hiddenN ? h("button", { type: "button", class: "flow-unhide", onclick: () => { shared.hidden = []; storeShared(); refreshFlow(); } }, `숨긴 항목 ${hiddenN}개 다시 보기`) : null);
+      hiddenN ? h("button", { type: "button", class: "flow-unhide", onclick: () => { shared.hidden = []; storeShared(); refreshFlow(); } }, `끝낸 항목 ${hiddenN}개 다시 보기`) : null);
   };
   drawDock({ text: counted ? `미완료 ${counted}` : "미완료 없음", clear: !counted, late: items.some(isLate), title: "미완료 목록", fill: drawList });
 }
@@ -389,7 +403,6 @@ function drawNav(x, st) {
   if (!bar) { bar = h("div", { class: "flow-nav", role: "navigation", "aria-label": "진행 네비" }); document.body.append(bar); }
   const curKey = keyOf(st);
   const done = st.steps.filter((s) => s.done).length;
-  const end = () => changeList((y) => { y.list = y.list.filter((f) => keyOf(f) !== curKey); y.cur = y.list[0] ? keyOf(y.list[0]) : null; });
   const fold = (v) => { const y = load(); y.folded = v; save(y); refreshFlow(); };
   bar.hidden = false;
   bar.classList.toggle("folded", !!x.folded);
@@ -415,10 +428,7 @@ function drawNav(x, st) {
       ...st.polish.map((x) => h("button", { type: "button", class: "btn small flow-polish", title: x.hint, onclick: () => go(x, []) }, `다듬기: ${x.label}`)),
       st.optional ? h("small", { class: "muted", title: "선택 항목(과목 팝업에서 정함)" }, `선수강 ${st.optional.prereq ? "✓" : "–"} · 대면 ${st.optional.offline ? "✓" : "–"}`) : null,
       h("button", { type: "button", class: "btn small", onclick: () => fold(true) }, "접기"),
-      h("button", { type: "button", class: "btn small", onclick: async () => {
-        if (done < st.steps.length && confirm(`'${st.name}' 진행 네비를 닫습니다.\n아직 남은 단계가 있습니다. 미완료 목록에서도 뺄까요?\n(확인 = 미완료에서 빼기 · 취소 = 네비만 닫기, 숫자는 그대로)`)) await hide(curKey);
-        end();
-      } }, "끝내기")));
+      h("button", { type: "button", class: "btn small", onclick: () => finishItem(curKey, st.name) }, "끝내기")));
 }
 
 export async function refreshFlow() {

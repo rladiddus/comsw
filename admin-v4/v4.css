@@ -433,7 +433,8 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .flow-item:hover { background: #f3f5f2; }
 .flow-item small { grid-column: 1 / -1; color: var(--muted, #888); }
 .flow-kind { font-size: 11px; color: #b45309; align-self: center; }
-.flow-x { border: 0; background: none; color: #aaa; padding: 0 8px; cursor: pointer; }
+.flow-x { border: 0; border-left: 1px solid var(--line); background: none; color: #888; padding: 0 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.flow-x:hover { color: #1f2d24; background: #f3f5f2; }
 .flow-unhide { border: 0; background: none; color: var(--muted, #888); text-decoration: underline; margin-top: 6px; cursor: pointer; font-size: 12px; }
 /* 진행 네비가 펼쳐져 있는 동안 내용이 가려지지 않게 */
 body.flow-on #content { padding-bottom: 110px; }

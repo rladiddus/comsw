@@ -2461,9 +2461,9 @@ test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누�
     document.querySelector(".flow-nav .flow-open").click();
     await flush();
     [...document.querySelectorAll(".flow-nav button")].find((b) => b.textContent === "끝내기").click();
-    await flush();
+    await flush(); await flush(); await flush();
     assert.equal(document.querySelector(".flow-nav").hidden, true, "끝내면 사라짐");
-    assert.deepEqual([shared().list, shared().hidden], [[], ["subject:s1"]], "남은 단계가 있으면 미완료에서도 뺄지 묻고(확인) 숨김 · 공유");
+    assert.deepEqual([shared().list, shared().hidden], [[], ["subject:s1"]], "끝내기 = 진행 목록에서 빼고 미완료에서도 뺌 · 공유");
   } finally {
     stopFlow();
     dom.window.localStorage.removeItem("comsw_v4_flow");
@@ -2500,8 +2500,8 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
     const pop = document.querySelector(".flow-pop");
     assert.equal(pop.hidden, false);
     const chips = [...pop.querySelectorAll(".flow-chip")].map((b) => b.textContent);
-    assert.deepEqual(chips, ["전체 4", "확정 대기 2", "다듬기 필요 3", "단계 미완료 4", "강사 제출 대기 1"]);
-    [...pop.querySelectorAll(".flow-chip")].at(-1).click();
+    assert.deepEqual(chips, ["전체 4", "확정 대기 2", "다듬기 필요 3", "단계 미완료 4", "강사 제출 대기 1", "제외된 과목 0"]);
+    [...pop.querySelectorAll(".flow-chip")].at(-2).click();
     const only = [...document.querySelectorAll(".flow-pop .flow-item")];
     assert.equal(only.length, 1);
     assert.match(only[0].textContent, /방학 특강2026 겨울.*③ 강사 커리큘럼 강사 제출 대기/);
@@ -2513,12 +2513,12 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
     assert.ok(document.body.classList.contains("flow-on"), "네비가 펼쳐진 동안 아래 여백");
     [...nav.querySelectorAll(".flow-step button")].find((b) => b.textContent.includes("프로필 사진")).click();
     assert.equal(dom.window.location.hash, "#/instructors/i1", "그 강사 팝업(프로필)");
-    // 숨기기
+    // 목록에서 끝내기
     document.querySelector(".flow-pill").click();
     [...document.querySelectorAll(".flow-pop .flow-x")][0].click();
     await flush(); await flush(); await flush(); await flush();
     assert.equal(document.querySelector(".flow-pill").textContent, "미완료 3");
-    assert.match(document.querySelector(".flow-pop").textContent, /숨긴 항목 1개 다시 보기/);
+    assert.match(document.querySelector(".flow-pop").textContent, /끝낸 항목 1개 다시 보기/);
   } finally {
     stopFlow();
     for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
@@ -2626,6 +2626,44 @@ test("진행 네비가 막힘을 먼저 짚음(2026-12-08): 강사 학과 밖 �
   assert.match(d.hint, /아트 드로잉/);
   assert.equal((await step("s3", "subject", "curriculum")).note, "강사 학과 연결 필요");
   assert.equal((await step("s1", "subject", "common")).note, "검수 대기 1명", "A2");
+});
+
+test("제외된 과목(2026-12-08): 공개 학과에 없는 과목은 미완료에서 빼고 회색 칩에만, 진행 중 목록에 있으면 신규로 셈", async () => {
+  const fake = keepDrafts(db());
+  const extra = {
+    departments: [{ id: "d1", name: "건축학과", sort_order: 0 }, { id: "d2", name: "시각학과", sort_order: 1 }, { id: "d3", name: "닫은 학과", sort_order: 2, is_active: false }],
+    subjects: [{ id: "s1", name: "캐드1", sort_order: 0 }, { id: "s2", name: "캐드2", sort_order: 1 }, { id: "s3", name: "아트 드로잉", sort_order: 2 },
+      { id: "s4", name: "학과 없는 과목" }, { id: "s5", name: "닫은 학과 과목" }],
+    subject_departments: [{ subject_id: "s1", department_id: "d1" }, { subject_id: "s2", department_id: "d1" }, { subject_id: "s3", department_id: "d2" }, { subject_id: "s5", department_id: "d3" }],
+  };
+  const base = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? fakeSupabase({ ...extra }).from(t) : base(t));
+  data.useDb(fake);
+  const { pendingItems, startFlow, flowStatus, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
+  const cats = async () => Object.fromEntries((await pendingItems()).filter((it) => it.kind === "subject").map((it) => [it.id, it.cats.join(",")]));
+  const c = await cats();
+  assert.deepEqual([c.s4, c.s5], ["excluded", "excluded"], "학과에 없음 · 비공개 학과에만 있음");
+  assert.equal((await flowStatus("s5")).steps.find((x) => x.key === "dept").note, "비공개 학과에만 있음");
+  const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
+  Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage, HashChangeEvent: dom.window.HashChangeEvent });
+  try {
+    for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
+    initFlow();
+    await flush(); await flush();
+    assert.equal(document.querySelector(".flow-pill").textContent, "미완료 4", "제외된 과목은 안 셈");
+    document.querySelector(".flow-pill").click();
+    const pop = document.querySelector(".flow-pop");
+    assert.equal([...pop.querySelectorAll(".flow-chip")].at(-1).textContent, "제외된 과목 2");
+    assert.doesNotMatch(pop.textContent, /학과 없는 과목/, "전체에는 안 나옴");
+    await startFlow("s4", "학과 없는 과목"); // 새로 만든 과목처럼 진행 중 목록에 올리면
+    await flush(); await flush();
+    assert.equal(document.querySelector(".flow-pill").textContent, "미완료 5", "신규 과목으로 셈");
+    assert.equal((await cats()).s4, "steps");
+  } finally {
+    stopFlow();
+    for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
+    Object.assign(globalThis, saved);
+  }
 });
 
 test("방학 특강 주소로 열기(2026-12-08): #/vacation/특강/과목 → 그 특강, 그 과목", async () => {

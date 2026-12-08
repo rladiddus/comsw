@@ -2486,7 +2486,7 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
   assert.deepEqual(await state("v1", "vacation"), { create: "done", subjects: "done", curriculum: "wait", common: "done", show: "now" }, "공통은 v4_vacation_steps로, 특강에서 뺀 과목(s2) 자료는 안 셈");
   data.useDb(keepDrafts(db()));
   const cats = Object.fromEntries((await pendingItems()).map((it) => [`${it.kind}:${it.id}`, it.cats.join(",")]));
-  assert.deepEqual(cats, { "subject:s1": "confirm,polish,steps", "subject:s2": "polish,steps", "subject:s3": "polish,steps", "instructor:i1": "confirm,steps", "vacation:v1": "wait" });
+  assert.deepEqual(cats, { "subject:s1": "confirm,polish,steps", "subject:s2": "polish,steps", "subject:s3": "polish,steps", "instructor:i1": "steps", "vacation:v1": "wait" }, "강사 커리큘럼 제출은 과목 쪽에서만 셈(중복 없음)");
   const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
   Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage, HashChangeEvent: dom.window.HashChangeEvent });
   try {
@@ -2500,16 +2500,20 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
     const pop = document.querySelector(".flow-pop");
     assert.equal(pop.hidden, false);
     const chips = [...pop.querySelectorAll(".flow-chip")].map((b) => b.textContent);
-    assert.deepEqual(chips, ["전체 4", "확정 대기 2", "다듬기 필요 3", "단계 미완료 4", "강사 제출 대기 1", "제외된 과목 0"]);
+    assert.deepEqual(chips, ["전체 4", "확정 대기 1", "다듬기 필요 3", "단계 미완료 4", "강사 제출 대기 1", "제외된 과목 0"]);
+    assert.doesNotMatch(pop.textContent, /null/, "끝낸 항목이 없을 때 'null' 글자 없음");
+    const s1 = [...pop.querySelectorAll(".flow-item")].find((b) => b.textContent.startsWith("과목캐드1"));
+    assert.match(s1.querySelector(".flow-todo-text").textContent, /^김강사 강사가 커리큘럼을 (다시 )?제출함(\(.+\))? → 확인하고 \[확정\] · 외 \d+건$/);
     [...pop.querySelectorAll(".flow-chip")].at(-2).click();
-    const only = [...document.querySelectorAll(".flow-pop .flow-item")];
+    const only =[...document.querySelectorAll(".flow-pop .flow-item")];
     assert.equal(only.length, 1);
-    assert.match(only[0].textContent, /방학 특강2026 겨울.*③ 강사 커리큘럼 강사 제출 대기/);
+    assert.match(only[0].textContent, /방학 특강2026 겨울③ 강사 커리큘럼 → 강사 제출 기다리는 중진행 2\/5/);
     [...document.querySelectorAll(".flow-pop .flow-chip")][0].click();
-    [...document.querySelectorAll(".flow-pop .flow-item")].find((b) => b.textContent.includes("김강사")).click();
+    [...document.querySelectorAll(".flow-pop .flow-item")].find((b) => b.textContent.startsWith("강사김강사")).click();
     await flush(); await flush(); await flush(); await flush();
     const nav = document.querySelector(".flow-nav");
     assert.match(nav.textContent, /강사 진행/);
+    assert.match(nav.querySelector(".flow-now").textContent, /^지금 할 일 .+ → .+바로 가기$/, "네비 맨 앞에 지금 할 일 + 바로 가기");
     assert.ok(document.body.classList.contains("flow-on"), "네비가 펼쳐진 동안 아래 여백");
     [...nav.querySelectorAll(".flow-step button")].find((b) => b.textContent.includes("프로필 사진")).click();
     assert.equal(dom.window.location.hash, "#/instructors/i1", "그 강사 팝업(프로필)");

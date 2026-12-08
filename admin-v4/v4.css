@@ -391,7 +391,7 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 10000; padding: 10px 18px; border-radius: 8px; background: #1f2d24; color: #fff; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
 .change-bar .bar-sub { display: block; font-size: 12px; color: #b45309; }
 /* 하단 진행 네비(2026-12-08): 화면 아래 가운데. 오른쪽 아래 '적용 전' 창과 겹치지 않게 오른쪽을 비움 */
-.flow-nav { position: fixed; left: 196px; right: 420px; bottom: 12px; z-index: 900; display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: #fff; border: 2px solid var(--green); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.12); font-size: 13px; }
+.flow-nav { position: fixed; left: 196px; right: 420px; bottom: 12px; z-index: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; background: #fff; border: 2px solid var(--green); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.12); font-size: 13px; }
 .flow-nav.folded { left: auto; right: 420px; padding: 4px; }
 .flow-nav .flow-open { border: 0; background: none; padding: 6px 12px; font-weight: 600; cursor: pointer; }
 .flow-head { display: grid; gap: 2px; min-width: 110px; }
@@ -439,3 +439,9 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 /* 진행 네비가 펼쳐져 있는 동안 내용이 가려지지 않게 */
 body.flow-on #content { padding-bottom: 110px; }
 .prep-none { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; cursor: pointer; }
+/* 지금 할 일 한 문장(2026-12-08): 네비 맨 위 줄, 목록 항목 */
+.flow-now { flex-basis: 100%; display: flex; align-items: center; gap: 6px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); font-size: 13px; }
+.flow-now > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-nav.folded .flow-now { display: none; }
+.flow-todo-text { grid-column: 1 / -1; font-size: 12.5px; color: #1f2d24; margin-top: 2px; }
+body.flow-on #content { padding-bottom: 150px; }

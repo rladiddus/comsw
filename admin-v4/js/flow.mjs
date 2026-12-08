@@ -27,11 +27,12 @@ const oldest = (rows) => rows.map((r) => r.updated_at ?? r.created_at).filter(Bo
 
 // 한 번에 읽는 자료(알약·네비가 같이 씀)
 async function bundle() {
-  const [cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings] = await Promise.all([
+  const [cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps] = await Promise.all([
     data.catalog(), data.roadmap(), data.all("instructor_subjects"), data.curricula(), data.weeks(), data.prepItems(), data.prereqs().catch(() => []),
     data.instructors(), data.instructorDepartments(), data.profileDrafts().catch(() => []), data.settings().catch(() => []),
+    data.all("v4_vacation_steps").catch(() => []), // 방학 특강 공통은 일반 공통(subject_weeks)과 따로
   ]);
-  return { cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vac: new Set(cat.vacations.map((v) => v.id)) };
+  return { cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vsteps, vac: new Set(cat.vacations.map((v) => v.id)) };
 }
 
 // 단계에 상태를 붙인다: done | wait(강사 제출 대기) | now(지금 할 첫 단계) | todo. blocked = 앞 단계(need)가 아직
@@ -86,7 +87,8 @@ function instructorItem(B, p) {
   const mine = cur.filter((c) => c.instructor_id === p.id && !vac.has(c.set_id));
   const okSubs = subs.filter((sid) => mine.some((c) => c.subject_id === sid && c.status === "approved"));
   const missing = subs.filter((sid) => !okSubs.includes(sid));
-  const pendingCur = cur.filter((c) => c.instructor_id === p.id && c.status === "pending");
+  const alive = new Set(cat.subjects.filter((x) => !x.deleted_at).map((x) => x.id));
+  const pendingCur = cur.filter((c) => c.instructor_id === p.id && c.status === "pending" && alive.has(c.subject_id));
   const draft = drafts.find((d) => d.instructor_id === p.id && d.status === "pending");
   const waitSubs = missing.filter((sid) => !mine.some((c) => c.subject_id === sid && c.status === "pending"));
   const steps = finish([
@@ -106,12 +108,12 @@ function instructorItem(B, p) {
 }
 
 function vacationItem(B, v) {
-  const { cat, cur, weeks, settings } = B;
+  const { cat, cur, vsteps, settings } = B;
   const subs = cat.vacLinks.filter((l) => l.set_id === v.id).map((l) => l.subject_id);
-  const rows = cur.filter((c) => c.set_id === v.id);
+  const rows = cur.filter((c) => c.set_id === v.id && subs.includes(c.subject_id)); // 뺀 과목의 예전 자료는 안 셈
   const approved = rows.filter((c) => c.status === "approved");
   const pending = rows.filter((c) => c.status === "pending");
-  const noCommon = subs.filter((sid) => !weeks.some((w) => w.subject_id === sid && w.set_id === v.id));
+  const noCommon = subs.filter((sid) => !vsteps.some((w) => w.subject_id === sid && w.set_id === v.id));
   const shown = settings.find((s) => s.key === "vacation_set_id")?.value;
   const steps = finish([
     { key: "create", label: "특강 만들기", done: true, go: ["vacation", v.id] },
@@ -119,7 +121,7 @@ function vacationItem(B, v) {
       hint: "아래 왼쪽에서 특강 과목을 넣고 사이트 적용하세요" },
     { key: "curriculum", label: "강사 커리큘럼", done: approved.length > 0, wait: !approved.length && !pending.length, need: "subjects",
       note: approved.length ? `확정 ${approved.length}건` : pending.length ? "확정 대기" : "강사 제출 대기",
-      go: ["instructors", ...(pending[0] ? [pending[0].instructor_id, "curriculum"] : [])],
+      go: ["instructors", ...(pending[0] ? [pending[0].instructor_id, "curriculum", pending[0].subject_id, v.id] : [])],
       hint: pending.length ? "제출된 방학 특강 커리큘럼을 확인하고 [확정]하세요" : "강사가 방학 특강 커리큘럼을 내면 강사 팝업 커리큘럼 탭에서 확정합니다" },
     { key: "common", label: "공통 4단계", done: subs.length > 0 && !noCommon.length, need: "curriculum",
       note: subs.length ? `${subs.length - noCommon.length}/${subs.length}` : "", go: ["vacation", v.id, noCommon[0]],
@@ -227,19 +229,22 @@ function drawDock(items) {
     const dx = e.clientX - r.left; const dy = e.clientY - r.top;
     let moved = false;
     const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
       if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
       moved = true; place(ev.clientX - dx, ev.clientY - dy);
     };
     const up = () => {
-      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
       if (moved) { const q = dock.getBoundingClientRect(); write(PILL, { x: q.left, y: q.top }); pill.dataset.dragged = "1"; }
     };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
   pill.onclick = () => {
     if (pill.dataset.dragged) { delete pill.dataset.dragged; return; }
     list.hidden = !list.hidden; pill.setAttribute("aria-expanded", String(!list.hidden));
-    list.classList.toggle("down", dock.getBoundingClientRect().top < window.innerHeight / 2);
+    const r = dock.getBoundingClientRect();
+    list.classList.toggle("down", r.top < window.innerHeight / 2);
+    list.classList.toggle("left", r.left + 390 > window.innerWidth); // 오른쪽에 두면 왼쪽으로 펼침
   };
   dock.replaceChildren(list, pill);
 }
@@ -297,7 +302,7 @@ export async function refreshFlow() {
   if (!x.list.length) { if (bar) bar.hidden = true; document.body.classList.remove("flow-on"); return; }
   const curF = x.list.find((f) => keyOf(f) === x.cur) ?? x.list[0];
   const st = await flowStatus(curF.id, curF.kind, B);
-  if (n !== seq) return;
+  if (n !== seq || !on) return;
   if (!st) { // 지운 대상이면 목록에서 뺀다
     x.list = x.list.filter((f) => f !== curF); x.cur = x.list[0] ? keyOf(x.list[0]) : null; save(x);
     return refreshFlow();
@@ -317,7 +322,7 @@ export function initFlow() {
   refreshFlow();
 }
 export function stopFlow() {
-  on = false;
+  on = false; seq++;
   window.removeEventListener("hashchange", onHash);
   window.removeEventListener("comsw:changed", onChanged);
   bar?.remove(); bar = null; dock?.remove(); dock = null;

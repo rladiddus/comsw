@@ -104,7 +104,7 @@ export async function render({ main, params = [] }) {
     });
     draw();
     const again = view.find((p) => p.id === keep.id);
-    if (again && params[2]) keep.unit = again.units.find((u) => u.subject_id === params[2] && !u.vacation)?.key ?? keep.unit;
+    if (again && params[2]) keep.unit = again.units.find((u) => u.subject_id === params[2] && (params[3] ? u.set_id === params[3] : !u.vacation))?.key ?? keep.unit; // [3] = 방학 특강
     if (again) setTimeout(() => openPop(again)); // 확정 뒤 다시 불러오면 보던 팝업을 다시 연다
     // [+ 강사 추가]: 거르기 줄 오른쪽. 학과장·관리자가 직접 입력(바로 반영)
     filter.el.append(h("button", { type: "button", class: "btn primary", style: "margin-left:auto", onclick: () => instructorForm(null, { cat, links, isubs, reload }) }, "+ 강사 추가"));

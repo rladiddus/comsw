@@ -2451,6 +2451,14 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
   const state = async (id, kind) => Object.fromEntries((await flowStatus(id, kind)).steps.map((s) => [s.key, s.state]));
   assert.deepEqual(await state("i1", "instructor"), { create: "done", dept: "done", listed: "done", photo: "now", curriculum: "done" }, "김강사: 사진만 남음");
   assert.deepEqual(await state("v1", "vacation"), { create: "done", subjects: "done", curriculum: "wait", common: "todo", show: "now" }, "겨울 특강: 강사 제출 대기");
+  const vfake = db();
+  const vextra = { v4_vacation_steps: [1, 2, 3, 4].map((n) => ({ set_id: "v1", subject_id: "s1", step: n, summary: `특강${n}` })),
+    instructor_curricula: [{ id: "c9", instructor_id: "i1", set_id: "v1", subject_id: "s2", step_label: "1단계", written: "뺀 과목", status: "approved", sort_order: 0 }] };
+  const vbase = vfake.from.bind(vfake);
+  vfake.from = (t) => (t in vextra ? fakeSupabase({ ...vextra }).from(t) : vbase(t));
+  data.useDb(vfake);
+  assert.deepEqual(await state("v1", "vacation"), { create: "done", subjects: "done", curriculum: "wait", common: "done", show: "now" }, "공통은 v4_vacation_steps로, 특강에서 뺀 과목(s2) 자료는 안 셈");
+  data.useDb(db());
   const cats = Object.fromEntries((await pendingItems()).map((it) => [`${it.kind}:${it.id}`, it.cats.join(",")]));
   assert.deepEqual(cats, { "subject:s1": "confirm,polish,steps", "subject:s2": "polish,steps", "subject:s3": "polish,steps", "instructor:i1": "confirm,steps", "vacation:v1": "wait" });
   const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };

@@ -21,8 +21,39 @@ let teacher = null; // 강사 계정이면 그 uid(내 할 일 알약만)
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? "null") ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 못 해도 지금 화면은 그대로 */ } };
-const load = () => { const x = read(KEY, null); return x && Array.isArray(x.list) ? { ...x, list: x.list.map((f) => ({ kind: "subject", ...f })) } : { list: [], cur: null, folded: false }; };
-const save = (x) => write(KEY, x);
+// 학과장·관리자가 같이 보는 것(2026-12-08 사용자 요청): 진행 중 목록·숨긴 항목 = 학과장 보관함(v4_drafts kind 'flow', target 'shared').
+// 사람마다 따로: 지금 고른 대상·접기(KEY)·알약 자리(PILL). 옵저버는 보관함을 못 읽어 이 브라우저에만 기억.
+// ponytail: 통째로 덮어쓰기(마지막 저장이 이김). 동시에 여러 명이 자주 바꾸게 되면 항목별 행으로 나눌 것.
+let shared = { list: [], hidden: [] };
+let storing = Promise.resolve();
+const norm = (x) => ({ list: (Array.isArray(x?.list) ? x.list : []).map((f) => ({ kind: "subject", ...f })), hidden: Array.isArray(x?.hidden) ? x.hidden : [] });
+function storeShared() {
+  if (data.isReadOnly()) { write(KEY, { ...read(KEY, {}), list: shared.list }); write(HIDE, shared.hidden); return storing; }
+  const copy = JSON.parse(JSON.stringify(shared));
+  storing = storing.then(() => data.upsertDraft("flow", "shared", copy)).then((r) => { if (r?.error) console.error(r.error); }).catch((e) => console.error(e));
+  return storing;
+}
+async function pullShared() {
+  await storing; // 방금 바꾼 것이 저장된 뒤에 읽는다
+  if (data.isReadOnly()) { shared = norm({ list: read(KEY, {}).list, hidden: read(HIDE, []) }); return; }
+  const row = (await data.all("v4_drafts", (q) => q.eq("kind", "flow").eq("target", "shared")).catch(() => []))[0];
+  shared = norm(row?.payload);
+  // 예전에 이 브라우저에만 기억한 것을 한 번 합친다
+  const old = read(KEY, {}); const oldHide = read(HIDE, []);
+  if (old.list?.length || oldHide.length) {
+    for (const f of norm(old).list) if (!shared.list.some((g) => keyOf(g) === keyOf(f))) shared.list.push(f);
+    shared.hidden = [...new Set([...shared.hidden, ...oldHide])];
+    write(KEY, { cur: old.cur ?? null, folded: !!old.folded });
+    try { localStorage.removeItem(HIDE); } catch { /* 없음 */ }
+    await storeShared();
+  }
+}
+const load = () => { const x = read(KEY, {}); return { list: shared.list.map((f) => ({ ...f })), cur: x.cur ?? null, folded: !!x.folded }; };
+const save = (x) => {
+  write(KEY, { cur: x.cur, folded: !!x.folded });
+  if (JSON.stringify(x.list) !== JSON.stringify(shared.list)) { shared.list = x.list; storeShared(); }
+};
+const hide = async (key) => { await pullShared(); shared.hidden = [...new Set([...shared.hidden, key])]; await storeShared(); };
 const keyOf = (f) => `${f.kind}:${f.id}`;
 const days = (t) => (t ? Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 86400000)) : null);
 const oldest = (rows) => rows.map((r) => r.updated_at ?? r.created_at).filter(Boolean).sort()[0] ?? null;
@@ -195,16 +226,24 @@ export async function pendingItems(B = null) {
   const subjects = data.general(B.cat).filter((s) => !s.is_vacation).map((s) => subjectItem(B, s));
   const people = B.ins.map((p) => instructorItem(B, p)).filter((it) => B.ins.find((p) => p.id === it.id).is_listed || it.confirm);
   const vacs = B.cat.vacations.map((v) => vacationItem(B, v)).filter((it) => it.shown || it.steps.slice(1, 4).some((x) => !x.done));
-  const hidden = new Set(read(HIDE, []));
+  const hidden = new Set(shared.hidden);
   return [...subjects, ...people, ...vacs].map(classify).filter((it) => it.cats.length && !hidden.has(keyOf(it)));
 }
 
-export function startFlow(id, name = "", kind = "subject") {
+// 진행 중 목록 바꾸기: 다른 관리자가 바꾼 것을 덮지 않게 최신 공유 상태를 읽고 바꾼다
+async function changeList(fn) {
+  await pullShared();
   const x = load();
-  if (!x.list.some((f) => f.id === id && f.kind === kind)) x.list.push({ kind, id, name });
-  x.cur = keyOf({ kind, id }); x.folded = false;
+  fn(x);
   save(x);
+  await storing;
   refreshFlow();
+}
+export function startFlow(id, name = "", kind = "subject") {
+  return changeList((x) => {
+    if (!x.list.some((f) => f.id === id && f.kind === kind)) x.list.push({ kind, id, name });
+    x.cur = keyOf({ kind, id }); x.folded = false;
+  });
 }
 
 function jump(where, hint) {
@@ -288,7 +327,7 @@ function headDock(items) {
   const drawList = (list, close) => {
     const shown = items.filter((it) => (chip === "all" ? true : it.cats.includes(chip)));
     const n = (c) => items.filter((it) => (c === "all" ? it.counted : it.cats.includes(c))).length;
-    const hiddenN = read(HIDE, []).length;
+    const hiddenN = shared.hidden.length;
     list.replaceChildren(
       h("div", { class: "flow-chips" }, CHIPS.map(([c, label]) => h("button", { type: "button", class: `flow-chip${c === "wait" ? " gray" : ""}`, "aria-pressed": String(chip === c),
         onclick: () => { chip = c; drawList(list, close); } }, `${label} ${n(c)}`))),
@@ -296,9 +335,9 @@ function headDock(items) {
         h("button", { type: "button", class: "flow-item", onclick: () => { close(); startFlow(it.id, it.name, it.kind); } },
           h("span", { class: "flow-kind" }, KIND[it.kind]), h("b", null, it.name), h("small", null, progress(it))),
         h("button", { type: "button", class: "flow-x", title: "목록에서 숨기기(이 브라우저)", "aria-label": `${it.name} 숨기기`,
-          onclick: () => { write(HIDE, [...new Set([...read(HIDE, []), keyOf(it)])]); refreshFlow(); } }, "×"))))
+          onclick: async () => { await hide(keyOf(it)); refreshFlow(); } }, "×"))))
         : h("p", { class: "muted" }, "해당하는 항목이 없습니다."),
-      hiddenN ? h("button", { type: "button", class: "flow-unhide", onclick: () => { write(HIDE, []); refreshFlow(); } }, `숨긴 항목 ${hiddenN}개 다시 보기`) : null);
+      hiddenN ? h("button", { type: "button", class: "flow-unhide", onclick: () => { shared.hidden = []; storeShared(); refreshFlow(); } }, `숨긴 항목 ${hiddenN}개 다시 보기`) : null);
   };
   drawDock({ text: counted ? `미완료 ${counted}` : "미완료 없음", clear: !counted, late: items.some(isLate), title: "미완료 목록", fill: drawList });
 }
@@ -350,7 +389,7 @@ function drawNav(x, st) {
   if (!bar) { bar = h("div", { class: "flow-nav", role: "navigation", "aria-label": "진행 네비" }); document.body.append(bar); }
   const curKey = keyOf(st);
   const done = st.steps.filter((s) => s.done).length;
-  const end = () => { const y = load(); y.list = y.list.filter((f) => keyOf(f) !== curKey); y.cur = y.list[0] ? keyOf(y.list[0]) : null; save(y); refreshFlow(); };
+  const end = () => changeList((y) => { y.list = y.list.filter((f) => keyOf(f) !== curKey); y.cur = y.list[0] ? keyOf(y.list[0]) : null; });
   const fold = (v) => { const y = load(); y.folded = v; save(y); refreshFlow(); };
   bar.hidden = false;
   bar.classList.toggle("folded", !!x.folded);
@@ -376,7 +415,10 @@ function drawNav(x, st) {
       ...st.polish.map((x) => h("button", { type: "button", class: "btn small flow-polish", title: x.hint, onclick: () => go(x, []) }, `다듬기: ${x.label}`)),
       st.optional ? h("small", { class: "muted", title: "선택 항목(과목 팝업에서 정함)" }, `선수강 ${st.optional.prereq ? "✓" : "–"} · 대면 ${st.optional.offline ? "✓" : "–"}`) : null,
       h("button", { type: "button", class: "btn small", onclick: () => fold(true) }, "접기"),
-      h("button", { type: "button", class: "btn small", onclick: () => { if (done === st.steps.length || confirm(`'${st.name}' 진행 네비를 닫을까요? 미완료 알약에서 다시 띄울 수 있습니다.`)) end(); } }, "끝내기")));
+      h("button", { type: "button", class: "btn small", onclick: async () => {
+        if (done < st.steps.length && confirm(`'${st.name}' 진행 네비를 닫습니다.\n아직 남은 단계가 있습니다. 미완료 목록에서도 뺄까요?\n(확인 = 미완료에서 빼기 · 취소 = 네비만 닫기, 숫자는 그대로)`)) await hide(curKey);
+        end();
+      } }, "끝내기")));
 }
 
 export async function refreshFlow() {
@@ -389,7 +431,7 @@ export async function refreshFlow() {
     return;
   }
   let B = null;
-  try { B = await bundle(); } catch (e) { console.error(e); return; }
+  try { [B] = await Promise.all([bundle(), pullShared()]); } catch (e) { console.error(e); return; }
   if (n !== seq) return;
   let items = [];
   try { items = await pendingItems(B); } catch (e) { console.error(e); }
@@ -424,5 +466,6 @@ export function stopFlow() {
   window.removeEventListener("hashchange", onHash);
   window.removeEventListener("comsw:changed", onChanged);
   bar?.remove(); bar = null; dock?.remove(); dock = null;
+  shared = { list: [], hidden: [] }; // 로그아웃하면 공유 상태도 비움(다음 로그인 때 다시 읽음)
   document.body?.classList.remove("flow-on");
 }

@@ -68,6 +68,23 @@ const db = () => fakeSupabase({
   instructor_profile_drafts: [],
 });
 
+// 학과장 보관함(v4_drafts)에 upsert한 것이 실제로 남게(진행 네비 공유 상태 테스트용)
+function keepDrafts(fake) {
+  const t = { v4_drafts: [] };
+  const store = fakeSupabase(t);
+  const base = fake.from.bind(fake);
+  fake.from = (name) => (name !== "v4_drafts" ? base(name) : {
+    ...store.from(name),
+    upsert: (row) => {
+      const i = t.v4_drafts.findIndex((r) => r.kind === row.kind && r.target === row.target);
+      if (i >= 0) t.v4_drafts[i] = row; else t.v4_drafts.push(row);
+      fake.calls.push(["upsert", "v4_drafts", row]);
+      return Promise.resolve({ error: null });
+    },
+  });
+  return fake;
+}
+
 async function open(file, session = { uid: "u1", role: "head" }, fake = db()) {
   changes.resetTracking();
   data.useDb(fake);
@@ -2402,8 +2419,8 @@ test("홈페이지 어디에 나오는지(2026-12-08): 학과 구성 과정내�
   assert.ok(spots(roadmap).includes("../roadmap.html"), "로드맵 단계 → 전체 수업");
 });
 
-test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누르면 그 화면 주소로, 접기·끝내기", async () => {
-  const fake = db();
+test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누르면 그 화면 주소로, 접기·끝내기, 다른 관리자와 공유", async () => {
+  const fake = keepDrafts(db());
   data.useDb(fake);
   const { flowStatus, startFlow, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
   const state = async (id) => Object.fromEntries((await flowStatus(id)).steps.map((s) => [s.key, s.state]));
@@ -2421,6 +2438,14 @@ test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누�
     assert.ok(nav && !nav.hidden);
     assert.match(nav.textContent, /캐드1/);
     assert.match(nav.textContent, /5\/7/);
+    const shared = () => fake.calls.filter(([k, t, r]) => k === "upsert" && t === "v4_drafts" && r.kind === "flow").at(-1)?.[2].payload;
+    assert.deepEqual(shared().list.map((f) => f.id), ["s1"], "진행 중 목록은 학과장 보관함에");
+    // 다른 관리자(이 브라우저 기억 없음)도 같은 네비를 본다
+    stopFlow();
+    dom.window.localStorage.removeItem("comsw_v4_flow");
+    initFlow();
+    await flush(); await flush();
+    assert.match(document.querySelector(".flow-nav")?.textContent ?? "", /캐드1/, "공유된 진행 네비");
     const btn = (label) => [...nav.querySelectorAll(".flow-step button")].find((b) => b.textContent.includes(label));
     assert.ok(btn("학과 구성").closest("li").classList.contains("done"));
     assert.ok(btn("로드맵").closest("li").classList.contains("now"), "지금 할 단계 강조");
@@ -2438,6 +2463,7 @@ test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누�
     [...document.querySelectorAll(".flow-nav button")].find((b) => b.textContent === "끝내기").click();
     await flush();
     assert.equal(document.querySelector(".flow-nav").hidden, true, "끝내면 사라짐");
+    assert.deepEqual([shared().list, shared().hidden], [[], ["subject:s1"]], "남은 단계가 있으면 미완료에서도 뺄지 묻고(확인) 숨김 · 공유");
   } finally {
     stopFlow();
     dom.window.localStorage.removeItem("comsw_v4_flow");
@@ -2446,7 +2472,7 @@ test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누�
 });
 
 test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, 항목을 누르면 강사·방학 특강 진행 네비", async () => {
-  data.useDb(db());
+  data.useDb(keepDrafts(db()));
   const { flowStatus, pendingItems, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
   const state = async (id, kind) => Object.fromEntries((await flowStatus(id, kind)).steps.map((s) => [s.key, s.state]));
   assert.deepEqual(await state("i1", "instructor"), { create: "done", dept: "done", listed: "done", photo: "now", curriculum: "done" }, "김강사: 사진만 남음");
@@ -2458,7 +2484,7 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
   vfake.from = (t) => (t in vextra ? fakeSupabase({ ...vextra }).from(t) : vbase(t));
   data.useDb(vfake);
   assert.deepEqual(await state("v1", "vacation"), { create: "done", subjects: "done", curriculum: "wait", common: "done", show: "now" }, "공통은 v4_vacation_steps로, 특강에서 뺀 과목(s2) 자료는 안 셈");
-  data.useDb(db());
+  data.useDb(keepDrafts(db()));
   const cats = Object.fromEntries((await pendingItems()).map((it) => [`${it.kind}:${it.id}`, it.cats.join(",")]));
   assert.deepEqual(cats, { "subject:s1": "confirm,polish,steps", "subject:s2": "polish,steps", "subject:s3": "polish,steps", "instructor:i1": "confirm,steps", "vacation:v1": "wait" });
   const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
@@ -2481,7 +2507,7 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
     assert.match(only[0].textContent, /방학 특강2026 겨울.*③ 강사 커리큘럼 강사 제출 대기/);
     [...document.querySelectorAll(".flow-pop .flow-chip")][0].click();
     [...document.querySelectorAll(".flow-pop .flow-item")].find((b) => b.textContent.includes("김강사")).click();
-    await flush(); await flush();
+    await flush(); await flush(); await flush(); await flush();
     const nav = document.querySelector(".flow-nav");
     assert.match(nav.textContent, /강사 진행/);
     assert.ok(document.body.classList.contains("flow-on"), "네비가 펼쳐진 동안 아래 여백");
@@ -2490,7 +2516,7 @@ test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, �
     // 숨기기
     document.querySelector(".flow-pill").click();
     [...document.querySelectorAll(".flow-pop .flow-x")][0].click();
-    await flush(); await flush();
+    await flush(); await flush(); await flush(); await flush();
     assert.equal(document.querySelector(".flow-pill").textContent, "미완료 3");
     assert.match(document.querySelector(".flow-pop").textContent, /숨긴 항목 1개 다시 보기/);
   } finally {

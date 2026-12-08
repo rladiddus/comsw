@@ -2319,7 +2319,7 @@ test("사이트 편집 태블릿 메인이 비어 있으면 지금 태블릿에 
   assert.deepEqual(save[1].p.items.map((x) => [x.id, x.url, x.caption]), [[undefined, "https://lh3.googleusercontent.com/d/1tEaMmqNSpCQEBau_K0QeHp4Emcp1RgyC=w1920", "태블릿 문구"], [undefined, "https://lh3.googleusercontent.com/d/1c8PeBprYCJUka6DWQ1SRF4tUY7UbxmI0=w1920", "PC 문구"], [undefined, "https://lh3.googleusercontent.com/d/1d3rV1XPZxZUENI4OkJ2cu1jAv_lcNPwD=w1920", "PC 문구"]]);
 });
 
-test("사이트 편집 로드맵(2026-12-07): 왼쪽 설정·오른쪽 미리보기, 색 A·B·로고를 [수정] 팝업으로, roadmap으로 저장", async () => {
+test("사이트 편집 로드맵(2026-12-08): [수정] 없이 바로 — 색 네모(색 고르기)·#값, 로고는 끌어다 놓기·[파일 첨부], 오른쪽 넓은 미리보기, roadmap으로 저장", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const fake = db();
   const extra = { site_settings: [{ key: "roadmap_logo_url", value: "https://img/logo.webp" }] };
@@ -2331,21 +2331,36 @@ test("사이트 편집 로드맵(2026-12-07): 왼쪽 설정·오른쪽 미리보
   const main = await open("site", undefined, fake);
   await flush();
   [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "로드맵").click();
-  assert.match(main.textContent, /Main color A#3D67B7/);
-  assert.match(main.textContent, /Main color B#FFE684/);
-  const pv = main.querySelector(".roadmap-preview");
-  assert.match(pv.textContent, /CURRICULUM ROAD MAP/);
-  assert.equal(pv.querySelector("img").getAttribute("src"), "https://img/logo.webp");
-  [...main.querySelectorAll("button")].find((b) => b.textContent === "수정").click();
-  const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
-  type(dlg.querySelector("input[aria-label='Main color A 값']"), "#112233");
-  type(dlg.querySelector("input[aria-label='Main color B 값']"), "nope");
-  [...dlg.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
-  assert.match(main.querySelector(".roadmap-preview b").getAttribute("style"), /17, 34, 51/, "미리보기에 바로 반영");
+  assert.ok(![...main.querySelectorAll("button")].some((b) => b.textContent === "수정"), "[수정] 버튼 없음");
+  assert.ok(main.querySelector(".two.roadmap-two"), "미리보기 넓은 배치");
+  const colorA = main.querySelector("input[type=color][aria-label='Main color A']");
+  assert.equal(colorA.value.toUpperCase(), "#3D67B7");
+  const pv = () => main.querySelector(".roadmap-preview");
+  assert.match(pv().textContent, /CURRICULUM ROAD MAP/);
+  assert.equal(pv().querySelector("img").getAttribute("src"), "https://img/logo.webp");
+  colorA.value = "#112233";
+  colorA.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  assert.match(pv().querySelector("b").getAttribute("style"), /17, 34, 51/, "미리보기에 바로 반영");
+  assert.equal(main.querySelector("input[aria-label='Main color A 값']").value, "#112233");
+  type(main.querySelector("input[aria-label='Main color B 값']"), "nope");
+  const { configureServices } = await import("../../admin/js/services.mjs");
+  const ups = [];
+  configureServices({ upload: async (f, kind) => { ups.push(kind); return { id: "a1", url: `https://img/${f.name}` }; } });
+  const drop = new dom.window.Event("drop", { bubbles: true, cancelable: true });
+  drop.dataTransfer = { files: [new dom.window.File(["x"], "drop.png", { type: "image/png" })] };
+  main.querySelector(".logo-drop").dispatchEvent(drop);
   await flush();
+  assert.equal(pv().querySelector("img").getAttribute("src"), "https://img/drop.png", "끌어다 놓기");
+  assert.ok([...main.querySelectorAll("button")].some((b) => b.textContent === "파일 첨부"));
+  const file = main.querySelector("input[type=file][aria-label='로고 이미지 파일 고르기']");
+  Object.defineProperty(file, "files", { value: [new dom.window.File(["x"], "pick.png", { type: "image/png" })], configurable: true });
+  file.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  await flush();
+  assert.deepEqual(ups, ["image", "image"]);
+  assert.equal(main.querySelector(".logo-drop img").getAttribute("src"), "https://img/pick.png", "[파일 첨부]");
   barBtn("사이트 적용").click();
   await flush();
   const save = calls.find(([n]) => n === "comsw_v4_save_site");
   assert.equal(save[1].p_tab, "roadmap");
-  assert.deepEqual(save[1].p, { color_a: "#112233", color_b: "#FFE684", logo_url: "https://img/logo.webp" }, "잘못 친 색은 안 바뀜");
+  assert.deepEqual(save[1].p, { color_a: "#112233", color_b: "#FFE684", logo_url: "https://img/pick.png" }, "잘못 친 색은 안 바뀜");
 });

@@ -445,3 +445,6 @@ body.flow-on #content { padding-bottom: 110px; }
 .flow-nav.folded .flow-now { display: none; }
 .flow-todo-text { grid-column: 1 / -1; font-size: 12.5px; color: #1f2d24; margin-top: 2px; }
 body.flow-on #content { padding-bottom: 150px; }
+/* 진행 네비: 할 일이 모두 끝남 알림 */
+.flow-nav.flow-finished { background: light-dark(#d8f0d0, #23402f); }
+.flow-done { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; padding: 14px 0; font-size: 17px; color: var(--green); }

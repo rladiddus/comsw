@@ -2471,6 +2471,46 @@ test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누�
   }
 });
 
+test("진행 네비 끝남 알림(2026-12-08): 할 일이 모두 끝나면 네비 대신 '모두 끝났습니다' + [확인] = 미완료·진행 목록에서 뺌", async () => {
+  const fake = keepDrafts(db());
+  const extra = {
+    v4_vacation_steps: [1, 2, 3, 4].map((n) => ({ set_id: "v1", subject_id: "s1", step: n, summary: `특강${n}` })),
+    instructor_curricula: [{ id: "c9", instructor_id: "i1", set_id: "v1", subject_id: "s1", step_label: "1단계", written: "특강", summary: "특강", status: "approved", sort_order: 0 }],
+    site_settings: [{ key: "vacation_set_id", value: "v1" }],
+  };
+  const base = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? fakeSupabase({ ...extra }).from(t) : base(t));
+  data.useDb(fake);
+  const { flowStatus, todoOf, startFlow, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
+  const st = await flowStatus("v1", "vacation");
+  assert.ok(st.steps.every((x) => x.done), JSON.stringify(st.steps.map((x) => [x.key, x.state])));
+  assert.equal(todoOf(st).done, true);
+  const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
+  Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage, HashChangeEvent: dom.window.HashChangeEvent });
+  try {
+    dom.window.localStorage.removeItem("comsw_v4_flow");
+    initFlow();
+    await startFlow("v1", "2026 겨울", "vacation");
+    await flush(); await flush();
+    const nav = document.querySelector(".flow-nav");
+    assert.ok(nav.classList.contains("flow-finished"));
+    assert.equal(nav.querySelector(".flow-done").textContent, "방학 특강 · 2026 겨울의 할 일이 모두 끝났습니다.확인");
+    assert.equal(nav.querySelector(".flow-steps"), null, "단계 네비 대신 알림");
+    let asked = 0; const c = globalThis.confirm; globalThis.confirm = () => { asked++; return true; };
+    nav.querySelector(".flow-done button").click();
+    await flush(); await flush(); await flush();
+    globalThis.confirm = c;
+    assert.equal(asked, 0, "[확인]은 다시 묻지 않음");
+    assert.equal(nav.hidden, true);
+    const shared = fake.calls.filter(([k, t, r]) => k === "upsert" && t === "v4_drafts" && r.kind === "flow").at(-1)[2].payload;
+    assert.deepEqual([shared.list, shared.hidden], [[], ["vacation:v1"]], "미완료·진행 목록에서 뺌(공유)");
+  } finally {
+    stopFlow();
+    dom.window.localStorage.removeItem("comsw_v4_flow");
+    Object.assign(globalThis, saved);
+  }
+});
+
 test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, 항목을 누르면 강사·방학 특강 진행 네비", async () => {
   data.useDb(keepDrafts(db()));
   const { flowStatus, pendingItems, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");

@@ -53,8 +53,8 @@ const save = (x) => {
   write(KEY, { cur: x.cur, folded: !!x.folded });
   if (JSON.stringify(x.list) !== JSON.stringify(shared.list)) { shared.list = x.list; storeShared(); }
 };
-async function finishItem(key, name) {
-  if (!confirm(`'${name}'을(를) 끝낼까요?\n진행 네비에서 닫고 미완료 목록에서도 뺍니다(아래 '끝낸 항목 다시 보기'로 되돌림).`)) return;
+async function finishItem(key, name, ask = true) {
+  if (ask && !confirm(`'${name}'을(를) 끝낼까요?\n진행 네비에서 닫고 미완료 목록에서도 뺍니다(아래 '끝낸 항목 다시 보기'로 되돌림).`)) return;
   await pullShared();
   shared.hidden = [...new Set([...shared.hidden, key])];
   shared.list = shared.list.filter((f) => keyOf(f) !== key);
@@ -248,7 +248,7 @@ export function todoOf(it) {
   if (!all.length) {
     const w = it.steps.find((x) => x.state === "wait");
     if (w) return { text: `${CIRC[it.steps.indexOf(w)]} ${w.label} → 강사 제출 기다리는 중${it.kind === "subject" ? "(대신 쓰기 가능)" : ""}`, run: () => go(w, it.steps), more: 0 };
-    return { text: "모두 끝났습니다", run: null, more: 0 };
+    return { text: "모두 끝났습니다", run: null, more: 0, done: true };
   }
   return { ...all[0], more: all.length - 1 };
 }
@@ -435,6 +435,16 @@ function drawNav(x, st) {
   const done = st.steps.filter((s) => s.done).length;
   const fold = (v) => { const y = load(); y.folded = v; save(y); refreshFlow(); };
   bar.hidden = false;
+  const td = todoOf(st);
+  // 할 일이 다 끝나면 네비 대신 끝남 알림(접어 둬도). [확인] = 진행 목록·미완료에서 뺌(묻지 않음)
+  bar.classList.toggle("flow-finished", !!td.done);
+  if (td.done) {
+    bar.classList.remove("folded");
+    document.body.classList.add("flow-on");
+    bar.replaceChildren(h("div", { class: "flow-done" }, h("span", null, `${KIND[st.kind]} · ${st.name}의 할 일이 모두 끝났습니다.`),
+      h("button", { type: "button", class: "btn primary", onclick: () => finishItem(curKey, st.name, false) }, "확인")));
+    return;
+  }
   bar.classList.toggle("folded", !!x.folded);
   document.body.classList.toggle("flow-on", !x.folded);
   if (x.folded) {
@@ -451,7 +461,6 @@ function drawNav(x, st) {
     h("button", { type: "button", title: [s.label, s.note, s.state === "wait" ? "강사 제출 대기" : ""].filter(Boolean).join(" · "), onclick: () => go(s, st.steps) },
       h("span", { class: "flow-num" }, mark[s.state] || String(i + 1)), h("span", { class: "flow-label" }, s.label),
       s.note ? h("small", { class: "flow-note" }, s.note) : null)));
-  const td = todoOf(st);
   bar.replaceChildren(
     h("div", { class: "flow-now" }, h("b", null, "지금 할 일 "), h("span", null, td.text), td.more ? h("span", { class: "muted" }, ` · 외 ${td.more}건`) : null,
       td.run ? h("button", { type: "button", class: "btn small", onclick: () => td.run() }, "바로 가기") : null),

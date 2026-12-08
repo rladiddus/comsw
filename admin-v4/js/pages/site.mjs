@@ -204,7 +204,7 @@ function roadmapEditor(settings, trackTab) {
   drawPrev();
   trackTab("roadmap", "로드맵", base, () => f, (x) => { Object.assign(f, x); ca.set(); cb.set(); drawLogo(); drawPrev(); }, (x) => x);
   const left = h("div", {}, h("h3", { style: "margin:0" }, "로드맵 꾸미기"), msg, ca.el, cb.el,
-    h("div", { class: "site-field" }, h("div", { class: "row" }, h("b", {}, "로고 이미지"), attach), logoBox, file, h("span", { class: "muted" }, "PNG·JPG·WEBP")),
+    h("div", { class: "site-field" }, h("div", { class: "row", style: "justify-content:flex-start;gap:10px" }, h("b", {}, "로고 이미지"), attach, h("span", { class: "muted" }, "PNG·JPG·WEBP")), logoBox, file),
     note("바꾸면 오른쪽 미리보기에 바로 보이고, 오른쪽 아래 창에서 [사이트 적용]하면 PC·태블릿 로드맵에 같이 반영됩니다. 막대 중간 색은 B에서 A로 자연스럽게 바뀝니다."));
   return [h("div", { class: "two roadmap-two" }, box(null, left), box("미리보기", prev))];
 }

@@ -4960,8 +4960,32 @@
       dataReady = true;
       markLoadingStep('data');
       tryHideLoadingOverlay();
+      openFromLink();
     }
-    
+
+    // 관리 화면 [홈페이지에서 보기](2026-12-08): ?dept=학과(&instructor=강사&subject=과목) → 그 학과를 열고, 강사가 있으면 강사 상세와 그 과목 커리큘럼까지.
+    function openFromLink() {
+      const q = new URLSearchParams(location.search);
+      const k = function(n) { return String(n || '').replace(/\s+/g, ''); };
+      const dk = function(n) { return k(n).replace(/학과$/, ''); };
+      const dept = departmentsData.find(function(d) { return dk(d.name) === dk(q.get('dept')); });
+      if (!dept) return;
+      openPanel(dept);
+      const who = q.get('instructor'), subject = q.get('subject');
+      if (!who) return;
+      let tries = 0;
+      const wait = setInterval(function() {
+        const list = window.currentInstructorsByDept && window.currentInstructorsByDept[dept.name];
+        if (!list && ++tries < 75) return; // 강사 자료가 올 때까지 최대 15초
+        clearInterval(wait);
+        const idx = (list || []).findIndex(function(x) { return k(x.name) === k(who); });
+        if (idx < 0) return;
+        openInstructorLightbox(dept.name, idx);
+        const sIdx = subject ? (list[idx].subjects || []).findIndex(function(x) { return k(x) === k(subject); }) : -1;
+        if (sIdx >= 0) selectSubject(sIdx);
+      }, 200);
+    }
+
     function onError(err) {
       const container = document.getElementById('departments');
       container.innerHTML = '<li class="dept-item" style="cursor:default;">오류: ' + (err.message || err) + '</li>';

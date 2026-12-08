@@ -2370,7 +2370,7 @@ test("홈페이지 어디에 나오는지(2026-12-08): 학과 구성 과정내�
   const spots = (main) => [...main.querySelectorAll(".site-spot a")].map((a) => a.getAttribute("href"));
   const courses = await open("courses");
   await flush();
-  assert.ok(spots(courses).includes("../Curriculum_onepage.html"), "학과 구성 → 학과 커리큘럼 표");
+  assert.ok(spots(courses).some((x) => x.startsWith("../roadmap.html?dept=") && x.length > 21), "학과 구성 → 전체 수업의 학과 커리큘럼 표 팝업");
   assert.equal(courses.querySelector(".site-spot a").getAttribute("target"), "_blank");
   const roadmap = await open("roadmap");
   await flush();

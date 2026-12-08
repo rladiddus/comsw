@@ -229,3 +229,25 @@ test("index_tablet.html: 태블릿 메인 시트에 사용 중인 항목이 있�
   assert.deepEqual((await make(new Error("x"))()).map((m) => m.url).sort(), ["https://d1", "https://d2", "https://d3"], "못 읽으면 기본 3장");
   assert.ok(html.includes("getCheckedMediaFromSupabase()\n        .then(onMediaLoaded)"), "화면이 실제로 이 함수를 씀");
 });
+
+test("Curriculum_full.html: 관리 화면 [홈페이지에서 보기] ?dept=&instructor=&subject= → 학과 열고 강사 상세·그 과목 커리큘럼(2026-12-08)", async () => {
+  const html = readFileSync(new URL("../../Curriculum_full.html", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const src = html.match(/    function openFromLink\(\) \{[\s\S]*?\n    }\n/)[0];
+  assert.ok(html.includes("tryHideLoadingOverlay();\n      openFromLink();"), "학과 목록을 받은 뒤 엶");
+  const calls = [];
+  const win = {};
+  const run = (search) => new Function("location", "departmentsData", "openPanel", "window", "openInstructorLightbox", "selectSubject", `${src}return openFromLink;`)(
+    { search }, [{ name: "아트웍학과" }, { name: "CG학과" }],
+    (d) => { calls.push(["panel", d.name]); setTimeout(() => { win.currentInstructorsByDept = { [d.name]: [{ name: "김강사", subjects: ["AI베이직", "AI포토샵"] }, { name: "이 강사", subjects: ["CG1"] }] }; }, 50); },
+    win, (d, i) => calls.push(["lightbox", d, i]), (i) => calls.push(["subject", i]))();
+  run("?view=instructors&dept=" + encodeURIComponent("아트웍 학과") + "&instructor=" + encodeURIComponent("김강사") + "&subject=" + encodeURIComponent("AI포토샵"));
+  await new Promise((r) => setTimeout(r, 500));
+  assert.deepEqual(calls, [["panel", "아트웍학과"], ["lightbox", "아트웍학과", 0], ["subject", 1]]);
+  calls.length = 0; delete win.currentInstructorsByDept;
+  run("?view=instructors&dept=" + encodeURIComponent("CG학과") + "&instructor=" + encodeURIComponent("이강사"));
+  await new Promise((r) => setTimeout(r, 500));
+  assert.deepEqual(calls, [["panel", "CG학과"], ["lightbox", "CG학과", 1]], "띄어쓰기 무시, 과목 없으면 강사 상세까지");
+  calls.length = 0;
+  run("?view=instructors");
+  assert.deepEqual(calls, [], "주소에 학과가 없으면 그대로");
+});

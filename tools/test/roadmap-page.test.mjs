@@ -5,6 +5,22 @@ import { readFileSync } from "node:fs";
 
 for (const page of ["roadmap.html", "roadmap_tablet.html"]) {
   const html = readFileSync(new URL(`../../${page}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  test(`${page}: 관리 화면 [홈페이지에서 보기] 주소로 학과 표·과목 팝업 찾기(?dept=, ?subject=)`, () => {
+    const pick = (name) => html.match(new RegExp(`    function ${name}\\([\\s\\S]*?\\n    }\\n`))[0];
+    const find = new Function(`${pick("linkLabelHas")}${pick("findLinkTarget")}return findLinkTarget;`)();
+    const list = [
+      { deptName: "아트웍학과", subjects: [{ name: "AI베이직\nAI콘텐츠제작" }, { name: "AI포토샵" }, { name: "디지털 드로잉 1~2" }] },
+      { deptName: "CG학과", subjects: [{ name: "AI베이직" }, { name: "CG1" }] },
+    ];
+    assert.equal(find(list, null, "아트웍 학과").dept.deptName, "아트웍학과", "학과 표: 띄어쓰기 무시");
+    const t = find(list, "AI콘텐츠제작", null);
+    assert.deepEqual([t.dept.deptName, t.index], ["아트웍학과", 0], "한 칸에 여러 과목");
+    assert.deepEqual([find(list, "디지털 드로잉 2", null).index], [2], "번호 범위");
+    assert.equal(find(list, "AI베이직", "CG학과").dept.deptName, "CG학과", "학과를 주면 그 학과에서");
+    assert.equal(find(list, "CG1", "아트웍학과").dept.deptName, "CG학과", "그 학과에 없으면 다른 학과");
+    assert.equal(find(list, "없는 과목", null), null);
+    assert.ok(html.includes("renderRoadmap();\n          openFromLink();"), "로드맵을 그린 뒤 엶");
+  });
   test(`${page}: 사이트 편집 로드맵 색(A = 제목·알약·막대 끝, B = 알약·막대 시작), 잘못된 값·빈 값은 기본색`, () => {
     const pick = (name) => html.match(new RegExp(`    function ${name}\\([\\s\\S]*?\\n    }\\n`))[0];
     const props = {};

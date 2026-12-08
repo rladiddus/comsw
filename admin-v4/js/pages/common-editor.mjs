@@ -144,7 +144,7 @@ export function commonEditor(subject, cat, current, { msg, reload, set = null, e
         return h("div", { class: "side-list" },
           box(`강사(${set ? set.name : "일반"} · 검수 완료만)`, pickList, ...extraLeft),
           box(null, h("div", { class: "row" }, h("h3", { style: "margin:0" }, `${set ? `${set.name} ` : ""}공통 4단계`), editing ? h("div", { class: "actions" }, bringBtn, aiBtn) : null),
-            set ? siteSpot("방학 특강 페이지 › 과목 단계", "vacation.html") : siteSpot("전체 수업(로드맵) 과목 팝업 '단계별 설명' · 학과별 자료 단계 카드", "roadmap.html"),
+            set ? siteSpot("방학 특강 페이지 › 과목 단계", "vacation.html") : siteSpot("전체 수업(로드맵) 과목 팝업 '단계별 설명' · 학과별 자료 단계 카드", `roadmap.html?subject=${encodeURIComponent(subject.name)}`),
             draftNote,
             h("div", { class: "steps", style: "margin-top:10px" }, st.steps.map(stepCard))));
       };

@@ -1111,6 +1111,39 @@
         .catch(function(err) { window.ComswSubjectPopup.error('오류: ' + (err && err.message ? err.message : err)); });
     }
 
+    // 관리 화면 [홈페이지에서 보기](2026-12-08): 주소 ?dept=학과 → 학과 커리큘럼 표 팝업, ?subject=과목(&dept=학과) → 그 과목 커리큘럼 팝업.
+    // 로드맵 칸 이름은 합친 이름('AI웹툰 1~6', 줄바꿈으로 여러 과목)일 수 있어 번호 범위·줄마다 비교한다.
+    function linkLabelHas(label, name) {
+      const k = function(n) { return String(n || '').replace(/\s+/g, ''); };
+      const want = k(name);
+      const n = String(name || '').trim().match(/^(.*?)\s*(\d+)$/);
+      return String(label || '').split(/[\n,]/).some(function(part) {
+        if (k(part) === want) return true;
+        const m = part.trim().match(/^(.*?)\s*(\d+)\s*~\s*(\d+)$/);
+        return !!(m && n && k(m[1]) === k(n[1]) && Number(n[2]) >= Number(m[2]) && Number(n[2]) <= Number(m[3]));
+      });
+    }
+    function findLinkTarget(list, subject, dept) {
+      const dk = function(n) { return String(n || '').replace(/\s+/g, '').replace(/학과$/, ''); };
+      const depts = (list || []).filter(function(d) { return !dept || dk(d.deptName) === dk(dept); });
+      for (let i = 0; i < depts.length; i++) {
+        const labels = (depts[i].subjects || []).map(function(x) { return x.name; });
+        if (!subject) return { dept: depts[i], labels: labels, index: -1 };
+        const at = labels.findIndex(function(l) { return linkLabelHas(l, subject); });
+        if (at >= 0) return { dept: depts[i], labels: labels, index: at };
+      }
+      return dept && subject ? findLinkTarget(list, subject, '') : null;
+    }
+    function openFromLink() {
+      const q = new URLSearchParams(location.search);
+      const subject = q.get('subject'), dept = q.get('dept');
+      if (!subject && !dept) return;
+      const hit = findLinkTarget(roadmap, subject, dept);
+      if (!hit) return;
+      if (subject) openSubjectCurriculum(hit.dept.deptName, hit.dept.engName || '', hit.labels, hit.index);
+      else openCurriculumPopup(hit.dept.deptName, hit.dept.engName || '');
+    }
+
     function openCurriculumPopup(deptName, initialEngName) {
       if (!deptName) return;
 
@@ -1279,6 +1312,7 @@
         .then(function(list) {
           roadmap = list || [];
           renderRoadmap();
+          openFromLink();
         })
         .catch(function(err) {
           const emptyEl = document.getElementById('roadmap-empty');

@@ -2,6 +2,7 @@
 // 과목 생성에서 만든 과목은 '방학 특강 과목'(is_vacation) — 학과·과목의 일반 과목과 이름이 같아도 다른 과목이고, 여기서만 넣을 수 있다.
 // 특강 설정(이름·홈페이지 노출·과목 구성)을 바꾸면 오른쪽 아래 창 [임시 저장]/[사이트 적용]. 커리큘럼은 [수정]으로 고치고 같은 창으로 반영.
 import * as data from "../data.mjs";
+import { startFlow } from "../flow.mjs";
 import { h, head, box, tabs, pill, fill, empty, note, busy, publishBanner, toggleSwitch, modal } from "../ui.mjs";
 import { commonEditor } from "./common-editor.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
@@ -11,7 +12,8 @@ let pick = null;
 let open = null; // 오른쪽에 연 과목
 const edits = new Map();
 
-export async function render({ main }) {
+export async function render({ main, params = [] }) {
+  if (params[0]) { pick = params[0]; open = params[1] ?? null; } // 진행 네비: #/vacation/특강/과목
   edits.clear(); // 화면을 새로 열면 편집 상태도 새로(떠 있는 창 등록이 다시 되도록)
   main.replaceChildren(head("방학 특강", "방학 특강을 고르고, 특강 과목을 넣고, 과목마다 이 특강의 공통 커리큘럼을 정리합니다. 방학 특강 과목은 '과목 생성'에서 만듭니다."));
   const body = h("div");
@@ -52,6 +54,7 @@ export async function render({ main }) {
           apply: async (x) => {
             if (!x.name.trim()) throw new Error("특강 이름을 입력해주세요");
             pick = await data.call("comsw_v4_save_vacation", { p_id: v?.id ?? null, p_name: x.name.trim(), p_subjects: x.subjects, p_show: x.show });
+            if (!v && typeof pick === "string" && pick) startFlow(pick, x.name.trim(), "vacation"); // 새 특강 → 하단 진행 네비
           },
           onApplied: () => { edits.clear(); render({ main }); },
         });

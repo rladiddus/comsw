@@ -1,40 +1,60 @@
-// 하단 진행 네비(2026-12-08 사용자 요청): 새 과목 하나를 홈페이지에 다 보이게 하는 일곱 단계를 화면 아래에 띄운다.
-// - 단계 상태는 누른 기록이 아니라 실제 데이터로 판단(다른 경로로 해도, 되돌려도 맞게). 저장·반영이 끝나거나 메뉴를 옮기면 다시 확인.
-// - 단계를 누르면 그 일을 하는 화면으로 가서 그 과목(학과·강사)을 미리 골라 둔다(주소 #/메뉴/값…).
-// - 진행 중인 과목은 이 브라우저에 기억(여러 개면 왼쪽에서 고름). 과목을 만들면 자동으로 뜨고, 과목 팝업 [진행 네비]로도 띄운다.
+// 하단 진행 네비 + 미완료 알약(2026-12-08 사용자 요청)
+// - 진행 네비: 과목(7단계)·강사(5단계)·방학 특강(5단계) 하나를 홈페이지에 다 보이게 하는 단계를 화면 아래에 고정으로 띄운다.
+//   단계 상태는 누른 기록이 아니라 실제 데이터로 판단. 저장·반영이 끝나거나 메뉴를 옮기면 다시 확인.
+//   단계를 누르면 그 일을 하는 화면으로 가서 그 대상(학과·강사·과목)을 미리 골라 둔다(주소 #/메뉴/값…).
+// - 미완료 알약: 왼쪽 아래(끌어서 옮길 수 있음, 자리 기억). 숫자 = 학과장이 지금 할 수 있는 일(확정 대기·다듬기 필요·단계 미완료).
+//   강사 제출 대기는 목록에만 회색으로. 누르면 목록, 항목을 누르면 그 대상의 진행 네비.
 import * as data from "./data.mjs";
 import { h, toast } from "./ui.mjs";
 import { baseName } from "./rules.mjs";
 
 const KEY = "comsw_v4_flow";
+const PILL = "comsw_v4_flow_pill"; // 알약 자리 {x, y}
+const HIDE = "comsw_v4_flow_hidden"; // 목록에서 숨긴 항목 ["kind:id"]
 let bar = null;
+let dock = null;
 let on = false;
 let seq = 0;
+let chip = "all";
 
-const load = () => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null"); return x && Array.isArray(x.list) ? x : { list: [], cur: null, folded: false }; } catch { return { list: [], cur: null, folded: false }; } };
-const save = (x) => { try { localStorage.setItem(KEY, JSON.stringify(x)); } catch { /* 기억 못 해도 지금 화면은 그대로 */ } };
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? "null") ?? d; } catch { return d; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 못 해도 지금 화면은 그대로 */ } };
+const load = () => { const x = read(KEY, null); return x && Array.isArray(x.list) ? { ...x, list: x.list.map((f) => ({ kind: "subject", ...f })) } : { list: [], cur: null, folded: false }; };
+const save = (x) => write(KEY, x);
+const keyOf = (f) => `${f.kind}:${f.id}`;
+const days = (t) => (t ? Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 86400000)) : null);
+const oldest = (rows) => rows.map((r) => r.updated_at ?? r.created_at).filter(Boolean).sort()[0] ?? null;
 
-// 한 과목의 단계 상태. 반환: { name, steps: [{ key, label, state: done|now|wait|todo, note, go }], optional }
-export async function flowStatus(subjectId) {
-  const [cat, rm, isubs, cur, weeks, prep, pre] = await Promise.all([
-    data.catalog(), data.roadmap(), data.all("instructor_subjects", (q) => q.eq("subject_id", subjectId)),
-    data.curricula((q) => q.eq("subject_id", subjectId)), data.weeks([subjectId]), data.prepItems(), data.prereqs().catch(() => []),
+// 한 번에 읽는 자료(알약·네비가 같이 씀)
+async function bundle() {
+  const [cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings] = await Promise.all([
+    data.catalog(), data.roadmap(), data.all("instructor_subjects"), data.curricula(), data.weeks(), data.prepItems(), data.prereqs().catch(() => []),
+    data.instructors(), data.instructorDepartments(), data.profileDrafts().catch(() => []), data.settings().catch(() => []),
   ]);
-  const s = cat.subjects.find((x) => x.id === subjectId && !x.deleted_at);
-  if (!s) return null;
-  const vac = new Set(cat.vacations.map((v) => v.id));
-  const depts = cat.links.filter((l) => l.subject_id === subjectId).map((l) => l.department_id);
-  const link = rm.links.find((l) => l.subject_id === subjectId);
+  return { cat, rm, isubs, cur, weeks, prep, pre, ins, idepts, drafts, settings, vac: new Set(cat.vacations.map((v) => v.id)) };
+}
+
+// 단계에 상태를 붙인다: done | wait(강사 제출 대기) | now(지금 할 첫 단계) | todo. blocked = 앞 단계(need)가 아직
+function finish(raw) {
+  const blocked = (x) => !!x.need && !raw.find((y) => y.key === x.need)?.done;
+  const first = raw.findIndex((x) => !x.done && !x.wait && !blocked(x));
+  return raw.map((x, i) => ({ ...x, blocked: !x.done && blocked(x), state: x.done ? "done" : x.wait ? "wait" : i === first ? "now" : "todo" }));
+}
+
+function subjectItem(B, s) {
+  const { cat, rm, isubs, cur, weeks, prep, pre, vac } = B;
+  const depts = cat.links.filter((l) => l.subject_id === s.id).map((l) => l.department_id);
+  const link = rm.links.find((l) => l.subject_id === s.id);
   const step = link && rm.steps.find((x) => x.id === link.step_id);
-  const general = cur.filter((c) => !vac.has(c.set_id));
+  const general = cur.filter((c) => c.subject_id === s.id && !vac.has(c.set_id));
   const approved = general.filter((c) => c.status === "approved");
   const pending = general.filter((c) => c.status === "pending");
-  const assigned = isubs.map((x) => x.instructor_id);
+  const assigned = isubs.filter((x) => x.subject_id === s.id).map((x) => x.instructor_id);
   const base = baseName(s.name);
   const members = new Set(cat.subjects.filter((x) => baseName(x.name) === base).map((x) => x.id));
   const who = pending[0]?.instructor_id ?? approved[0]?.instructor_id ?? assigned[0];
   const deptName = (id) => cat.departments.find((d) => d.id === id)?.name ?? "";
-  const raw = [
+  const steps = finish([
     { key: "create", label: "과목 만들기", done: true, go: ["courses", "subjects", s.id] },
     { key: "dept", label: "학과 구성", done: depts.length > 0, note: depts.map(deptName).join(", "),
       go: ["courses", "depts", ...(depts[0] ? [depts[0]] : [])], hint: depts.length ? null : `학과를 고르고 [과목 추가]에서 '${s.name}'을(를) 체크한 뒤 사이트 적용하세요` },
@@ -47,27 +67,112 @@ export async function flowStatus(subjectId) {
       note: approved.length ? `확정 ${new Set(approved.map((c) => c.instructor_id)).size}명` : pending.length ? "확정 대기" : assigned.length ? "강사 제출 대기 · 대신 쓰기 가능" : "",
       need: "instructor", go: ["instructors", who, "curriculum", s.id],
       hint: pending.length ? "제출된 커리큘럼을 확인하고 [확정]하세요" : "강사가 제출하면 여기서 확정합니다. 대신 쓰려면 4단계를 쓰고 [학과장에게 제출]하세요" },
-    { key: "common", label: "공통 4단계", done: weeks.some((w) => !w.set_id), need: "curriculum", go: ["courses", "subjects", s.id] },
+    { key: "common", label: "공통 4단계", done: weeks.some((w) => w.subject_id === s.id && !w.set_id), need: "curriculum", go: ["courses", "subjects", s.id],
+      hint: "과목 팝업에서 공통 4단계를 확인하고 사이트 적용하세요" },
     { key: "prep", label: "준비물", done: prep.some((i) => members.has(i.subject_id)), go: ["prep", base] },
-  ];
-  const first = raw.findIndex((x) => !x.done);
-  const steps = raw.map((x, i) => ({ ...x, state: x.done ? "done" : x.wait ? "wait" : i === first ? "now" : "todo" }));
-  return { name: s.name, steps, optional: { prereq: pre.some((p) => p.subject_id === subjectId), offline: !!s.is_offline } };
+  ]);
+  const polish = [];
+  const rough = approved.find((c) => !(c.summary ?? "").trim());
+  if (rough) polish.push({ label: "홈페이지 요약 비어 있음", go: ["instructors", rough.instructor_id, "curriculum", s.id], hint: "[수정]에서 [AI 다듬기]로 홈페이지 문구를 만들고 사이트 적용하세요" });
+  if (depts.length && !(s.dept_curriculum ?? "").trim()) polish.push({ label: "과정내용 비어 있음", go: ["courses", "depts", depts[0]], hint: `학과 표에서 '${s.name}' 과정내용을 쓰거나 [AI 정리] 뒤 사이트 적용하세요` });
+  return { kind: "subject", id: s.id, name: s.name, steps, polish, confirm: pending.length > 0, since: oldest(pending),
+    optional: { prereq: pre.some((p) => p.subject_id === s.id), offline: !!s.is_offline } };
 }
 
-export function startFlow(subjectId, name = "") {
+function instructorItem(B, p) {
+  const { cat, isubs, cur, idepts, drafts, vac } = B;
+  const live = new Set(data.general(cat).map((s) => s.id));
+  const subs = isubs.filter((x) => x.instructor_id === p.id && live.has(x.subject_id)).map((x) => x.subject_id);
+  const mine = cur.filter((c) => c.instructor_id === p.id && !vac.has(c.set_id));
+  const okSubs = subs.filter((sid) => mine.some((c) => c.subject_id === sid && c.status === "approved"));
+  const missing = subs.filter((sid) => !okSubs.includes(sid));
+  const pendingCur = cur.filter((c) => c.instructor_id === p.id && c.status === "pending");
+  const draft = drafts.find((d) => d.instructor_id === p.id && d.status === "pending");
+  const waitSubs = missing.filter((sid) => !mine.some((c) => c.subject_id === sid && c.status === "pending"));
+  const steps = finish([
+    { key: "create", label: "강사 등록", done: true, go: ["instructors", p.id] },
+    { key: "dept", label: "학과·담당 과목", done: idepts.some((d) => d.instructor_id === p.id) && subs.length > 0,
+      note: subs.length ? `${subs.length}과목` : "", go: ["instructors", p.id], hint: "[정보 수정]에서 학과·담당 과목을 넣고 저장하세요" },
+    { key: "listed", label: "홈페이지 노출", done: !!p.is_listed, go: ["instructors"], hint: `목록에서 '${p.name}' 홈페이지 노출을 켜고 사이트 적용하세요` },
+    { key: "photo", label: "프로필 사진", done: !!p.photo_url && !draft, note: draft ? "확정 대기" : "", go: ["instructors", p.id],
+      hint: draft ? "강사가 보낸 프로필을 확인하고 [확정]하세요" : "[정보 수정]에서 사진을 넣고 저장하세요" },
+    { key: "curriculum", label: "커리큘럼", done: subs.length > 0 && !missing.length, need: "dept",
+      wait: missing.length > 0 && waitSubs.length === missing.length,
+      note: subs.length ? `확정 ${okSubs.length}/${subs.length}` : "",
+      go: ["instructors", p.id, "curriculum", missing.find((sid) => !waitSubs.includes(sid)) ?? missing[0]],
+      hint: missing.length > waitSubs.length ? "제출된 커리큘럼을 확인하고 [확정]하세요" : "강사가 제출하면 여기서 확정합니다" },
+  ]);
+  return { kind: "instructor", id: p.id, name: p.name, steps, polish: [], confirm: !!draft || pendingCur.length > 0, since: oldest([...pendingCur, ...(draft ? [draft] : [])]) };
+}
+
+function vacationItem(B, v) {
+  const { cat, cur, weeks, settings } = B;
+  const subs = cat.vacLinks.filter((l) => l.set_id === v.id).map((l) => l.subject_id);
+  const rows = cur.filter((c) => c.set_id === v.id);
+  const approved = rows.filter((c) => c.status === "approved");
+  const pending = rows.filter((c) => c.status === "pending");
+  const noCommon = subs.filter((sid) => !weeks.some((w) => w.subject_id === sid && w.set_id === v.id));
+  const shown = settings.find((s) => s.key === "vacation_set_id")?.value;
+  const steps = finish([
+    { key: "create", label: "특강 만들기", done: true, go: ["vacation", v.id] },
+    { key: "subjects", label: "과목 넣기", done: subs.length > 0, note: subs.length ? `${subs.length}과목` : "", go: ["vacation", v.id],
+      hint: "아래 왼쪽에서 특강 과목을 넣고 사이트 적용하세요" },
+    { key: "curriculum", label: "강사 커리큘럼", done: approved.length > 0, wait: !approved.length && !pending.length, need: "subjects",
+      note: approved.length ? `확정 ${approved.length}건` : pending.length ? "확정 대기" : "강사 제출 대기",
+      go: ["instructors", ...(pending[0] ? [pending[0].instructor_id, "curriculum"] : [])],
+      hint: pending.length ? "제출된 방학 특강 커리큘럼을 확인하고 [확정]하세요" : "강사가 방학 특강 커리큘럼을 내면 강사 팝업 커리큘럼 탭에서 확정합니다" },
+    { key: "common", label: "공통 4단계", done: subs.length > 0 && !noCommon.length, need: "curriculum",
+      note: subs.length ? `${subs.length - noCommon.length}/${subs.length}` : "", go: ["vacation", v.id, noCommon[0]],
+      hint: "오른쪽에서 이 특강의 공통 커리큘럼을 쓰고 사이트 적용하세요" },
+    { key: "show", label: "홈페이지 공개", done: shown === v.id, note: shown && shown !== v.id ? "다른 특강 공개 중" : "", go: ["vacation", v.id],
+      hint: "특강 설정에서 '홈페이지 노출'을 켜고 사이트 적용하세요(공개는 한 번에 하나)" },
+  ]);
+  return { kind: "vacation", id: v.id, name: v.name, steps, polish: [], confirm: pending.length > 0, since: oldest(pending), shown: shown === v.id };
+}
+
+// 대상 하나의 상태(없으면 null)
+export async function flowStatus(id, kind = "subject", B = null) {
+  B ??= await bundle();
+  if (kind === "instructor") { const p = B.ins.find((x) => x.id === id); return p ? instructorItem(B, p) : null; }
+  if (kind === "vacation") { const v = B.cat.vacations.find((x) => x.id === id); return v ? vacationItem(B, v) : null; }
+  const s = B.cat.subjects.find((x) => x.id === id && !x.deleted_at);
+  return s ? subjectItem(B, s) : null;
+}
+
+// 분류: confirm(확정 대기) · polish(다듬기 필요) · steps(단계 미완료, 지금 할 수 있는 단계가 있음) · wait(강사 제출 대기). counted = 알약 숫자에 셈
+function classify(it) {
+  const cats = [];
+  if (it.confirm) cats.push("confirm");
+  if (it.polish.length) cats.push("polish");
+  // 방학 특강 공개는 한 번에 하나라, 공개만 남은 특강은 세지 않음
+  if (it.steps.some((x) => !x.done && !x.wait && !x.blocked && !(it.kind === "vacation" && x.key === "show"))) cats.push("steps");
+  if (it.steps.some((x) => x.state === "wait")) cats.push("wait");
+  return { ...it, cats, counted: cats.some((c) => c !== "wait") };
+}
+
+// 알약 목록에 올릴 것 전부. 숨긴 강사(홈페이지 숨김)는 확정할 게 있을 때만, 방학 특강은 공개 중이거나 아직 만드는 중(②~④ 미완료)일 때만.
+export async function pendingItems(B = null) {
+  B ??= await bundle();
+  const subjects = data.general(B.cat).filter((s) => !s.is_vacation).map((s) => subjectItem(B, s));
+  const people = B.ins.map((p) => instructorItem(B, p)).filter((it) => B.ins.find((p) => p.id === it.id).is_listed || it.confirm);
+  const vacs = B.cat.vacations.map((v) => vacationItem(B, v)).filter((it) => it.shown || it.steps.slice(1, 4).some((x) => !x.done));
+  const hidden = new Set(read(HIDE, []));
+  return [...subjects, ...people, ...vacs].map(classify).filter((it) => it.cats.length && !hidden.has(keyOf(it)));
+}
+
+export function startFlow(id, name = "", kind = "subject") {
   const x = load();
-  if (!x.list.some((f) => f.id === subjectId)) x.list.push({ id: subjectId, name });
-  x.cur = subjectId; x.folded = false;
+  if (!x.list.some((f) => f.id === id && f.kind === kind)) x.list.push({ kind, id, name });
+  x.cur = keyOf({ kind, id }); x.folded = false;
   save(x);
   refreshFlow();
 }
 
 function go(stepItem, steps) {
   const need = stepItem.need && steps.find((x) => x.key === stepItem.need);
-  // 앞 단계가 있어야 하는 단계(로드맵 ← 학과 구성 등): 그 앞 단계로 안내
+  // 앞 단계가 있어야 하는 단계(로드맵 ← 학과 구성 등): 그 앞 단계로 안내. 커리큘럼은 강사를 모르면 담당 강사 단계로
+  if (stepItem.key === "curriculum" && stepItem.go[0] === "instructors" && stepItem.go.length > 1 && !stepItem.go[1]) return go(steps.find((x) => x.key === "instructor"), steps);
   const target = need && !need.done && stepItem.key !== "curriculum" ? need : stepItem;
-  if (stepItem.key === "curriculum" && !stepItem.go[1]) return go(steps.find((x) => x.key === "instructor"), steps);
   if (target !== stepItem) toast(`먼저 '${target.label}'을(를) 해주세요`, 4000);
   const hash = `#/${target.go.filter((v) => v != null && v !== "").map(encodeURIComponent).join("/")}`;
   if (location.hash === hash) window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -75,33 +180,92 @@ function go(stepItem, steps) {
   if (target.hint && !target.done) setTimeout(() => toast(target.hint, 7000), 700);
 }
 
-export async function refreshFlow() {
-  if (!on) return;
-  const n = ++seq;
-  const x = load();
-  if (!bar) { bar = h("div", { class: "flow-nav", role: "navigation", "aria-label": "새 과목 진행" }); document.body.append(bar); }
-  if (!x.list.length) { bar.hidden = true; return; }
-  const curId = x.list.some((f) => f.id === x.cur) ? x.cur : x.list[0].id;
-  let st = null;
-  try { st = await flowStatus(curId); } catch (e) { console.error(e); }
-  if (n !== seq) return;
-  if (!st) { // 지운 과목이면 목록에서 뺀다
-    x.list = x.list.filter((f) => f.id !== curId); x.cur = x.list[0]?.id ?? null; save(x);
-    return x.list.length ? refreshFlow() : (bar.hidden = true);
+const KIND = { subject: "과목", instructor: "강사", vacation: "방학 특강" };
+const CHIPS = [["all", "전체"], ["confirm", "확정 대기"], ["polish", "다듬기 필요"], ["steps", "단계 미완료"], ["wait", "강사 제출 대기"]];
+const progress = (it) => {
+  const done = it.steps.filter((s) => s.done).length;
+  const stuck = it.steps.findIndex((s) => !s.done);
+  const st = it.steps[stuck];
+  const d = days(it.since);
+  return [`${done}/${it.steps.length}`, st ? `${"①②③④⑤⑥⑦"[stuck]} ${st.label}${st.state === "wait" ? " 강사 제출 대기" : ""}` : "",
+    it.polish.map((x) => x.label).join(", "), d != null && it.confirm ? `${d}일` : ""].filter(Boolean).join(" · ");
+};
+
+// 미완료 알약 + 목록
+function drawDock(items) {
+  if (!dock) {
+    dock = h("div", { class: "flow-dock" });
+    document.body.append(dock);
+    const at = read(PILL, null);
+    if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) place(at.x, at.y);
   }
-  x.list = x.list.map((f) => (f.id === curId ? { ...f, name: st.name } : f)); x.cur = curId; save(x);
+  const counted = items.filter((it) => it.counted).length;
+  const pop = dock.querySelector(".flow-pop");
+  const wasOpen = !!pop && !pop.hidden;
+  const pill = h("button", { type: "button", class: `flow-pill${counted ? "" : " clear"}`, "aria-expanded": String(wasOpen), title: "끌어서 옮길 수 있습니다" },
+    counted ? `미완료 ${counted}` : "미완료 없음");
+  const list = h("div", { class: "flow-pop", hidden: !wasOpen, role: "dialog", "aria-label": "미완료 목록" });
+  const drawList = () => {
+    const shown = items.filter((it) => (chip === "all" ? true : it.cats.includes(chip)));
+    const n = (c) => items.filter((it) => (c === "all" ? it.counted : it.cats.includes(c))).length;
+    const hiddenN = read(HIDE, []).length;
+    list.replaceChildren(
+      h("div", { class: "flow-chips" }, CHIPS.map(([c, label]) => h("button", { type: "button", class: `flow-chip${c === "wait" ? " gray" : ""}`, "aria-pressed": String(chip === c),
+        onclick: () => { chip = c; drawList(); } }, `${label} ${n(c)}`))),
+      shown.length ? h("ul", { class: "flow-items" }, shown.map((it) => h("li", { class: it.counted ? "" : "gray" },
+        h("button", { type: "button", class: "flow-item", onclick: () => { list.hidden = true; pill.setAttribute("aria-expanded", "false"); startFlow(it.id, it.name, it.kind); } },
+          h("span", { class: "flow-kind" }, KIND[it.kind]), h("b", null, it.name), h("small", null, progress(it))),
+        h("button", { type: "button", class: "flow-x", title: "목록에서 숨기기(이 브라우저)", "aria-label": `${it.name} 숨기기`,
+          onclick: () => { write(HIDE, [...new Set([...read(HIDE, []), keyOf(it)])]); refreshFlow(); } }, "×"))))
+        : h("p", { class: "muted" }, "해당하는 항목이 없습니다."),
+      hiddenN ? h("button", { type: "button", class: "flow-unhide", onclick: () => { write(HIDE, []); refreshFlow(); } }, `숨긴 항목 ${hiddenN}개 다시 보기`) : null);
+  };
+  drawList();
+  // 끌기: 조금이라도 움직이면 끌기, 아니면 누르기(목록 열고 닫기)
+  pill.onpointerdown = (e) => {
+    const r = dock.getBoundingClientRect();
+    const dx = e.clientX - r.left; const dy = e.clientY - r.top;
+    let moved = false;
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+      moved = true; place(ev.clientX - dx, ev.clientY - dy);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      if (moved) { const q = dock.getBoundingClientRect(); write(PILL, { x: q.left, y: q.top }); pill.dataset.dragged = "1"; }
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  pill.onclick = () => {
+    if (pill.dataset.dragged) { delete pill.dataset.dragged; return; }
+    list.hidden = !list.hidden; pill.setAttribute("aria-expanded", String(!list.hidden));
+    list.classList.toggle("down", dock.getBoundingClientRect().top < window.innerHeight / 2);
+  };
+  dock.replaceChildren(list, pill);
+}
+function place(x, y) {
+  const w = window.innerWidth || 1200; const hgt = window.innerHeight || 800;
+  dock.style.left = `${Math.min(Math.max(0, x), w - 120)}px`;
+  dock.style.top = `${Math.min(Math.max(0, y), hgt - 40)}px`;
+  dock.style.bottom = "auto";
+}
+
+function drawNav(x, st) {
+  if (!bar) { bar = h("div", { class: "flow-nav", role: "navigation", "aria-label": "진행 네비" }); document.body.append(bar); }
+  const curKey = keyOf(st);
   const done = st.steps.filter((s) => s.done).length;
-  const end = () => { const y = load(); y.list = y.list.filter((f) => f.id !== curId); y.cur = y.list[0]?.id ?? null; save(y); refreshFlow(); };
+  const end = () => { const y = load(); y.list = y.list.filter((f) => keyOf(f) !== curKey); y.cur = y.list[0] ? keyOf(y.list[0]) : null; save(y); refreshFlow(); };
   const fold = (v) => { const y = load(); y.folded = v; save(y); refreshFlow(); };
   bar.hidden = false;
   bar.classList.toggle("folded", !!x.folded);
+  document.body.classList.toggle("flow-on", !x.folded);
   if (x.folded) {
     bar.replaceChildren(h("button", { type: "button", class: "flow-open", onclick: () => fold(false) }, `진행: ${st.name} ${done}/${st.steps.length} ▲`));
     return;
   }
-  const pickSubject = x.list.length > 1
-    ? h("select", { "aria-label": "진행 중인 과목", onchange: (e) => { const y = load(); y.cur = e.target.value; save(y); refreshFlow(); } },
-      x.list.map((f) => h("option", { value: f.id, selected: f.id === curId }, f.name || "과목")))
+  const pick = x.list.length > 1
+    ? h("select", { "aria-label": "진행 중인 대상", onchange: (e) => { const y = load(); y.cur = e.target.value; save(y); refreshFlow(); } },
+      x.list.map((f) => h("option", { value: keyOf(f), selected: keyOf(f) === curKey }, `${KIND[f.kind]} · ${f.name || ""}`)))
     : h("b", { class: "flow-name" }, st.name);
   const mark = { done: "✓", now: "", wait: "…", todo: "" };
   const items = st.steps.map((s, i) => h("li", { class: `flow-step ${s.state}` },
@@ -110,20 +274,52 @@ export async function refreshFlow() {
       h("span", { class: "flow-num" }, mark[s.state] || String(i + 1)), h("span", { class: "flow-label" }, s.label),
       s.note ? h("small", { class: "flow-note" }, s.note) : null)));
   bar.replaceChildren(
-    h("div", { class: "flow-head" }, h("span", { class: "flow-kicker" }, "새 과목 진행"), pickSubject, h("span", { class: "muted" }, done === st.steps.length ? "모두 끝났습니다" : `${done}/${st.steps.length}`)),
+    h("div", { class: "flow-head" }, h("span", { class: "flow-kicker" }, `${KIND[st.kind]} 진행`), pick, h("span", { class: "muted" }, done === st.steps.length ? "모두 끝났습니다" : `${done}/${st.steps.length}`)),
     h("ol", { class: "flow-steps" }, items),
     h("div", { class: "flow-tail" },
-      h("small", { class: "muted", title: "선택 항목(과목 팝업에서 정함)" }, `선수강 ${st.optional.prereq ? "✓" : "–"} · 대면 ${st.optional.offline ? "✓" : "–"}`),
+      ...st.polish.map((x) => h("button", { type: "button", class: "btn small flow-polish", title: x.hint, onclick: () => go(x, []) }, `다듬기: ${x.label}`)),
+      st.optional ? h("small", { class: "muted", title: "선택 항목(과목 팝업에서 정함)" }, `선수강 ${st.optional.prereq ? "✓" : "–"} · 대면 ${st.optional.offline ? "✓" : "–"}`) : null,
       h("button", { type: "button", class: "btn small", onclick: () => fold(true) }, "접기"),
-      h("button", { type: "button", class: "btn small", onclick: () => { if (done === st.steps.length || confirm(`'${st.name}' 진행 네비를 닫을까요? 과목 팝업의 [진행 네비]로 다시 띄울 수 있습니다.`)) end(); } }, "끝내기")));
+      h("button", { type: "button", class: "btn small", onclick: () => { if (done === st.steps.length || confirm(`'${st.name}' 진행 네비를 닫을까요? 미완료 알약에서 다시 띄울 수 있습니다.`)) end(); } }, "끝내기")));
+}
+
+export async function refreshFlow() {
+  if (!on) return;
+  const n = ++seq;
+  let B = null;
+  try { B = await bundle(); } catch (e) { console.error(e); return; }
+  if (n !== seq) return;
+  let items = [];
+  try { items = await pendingItems(B); } catch (e) { console.error(e); }
+  if (n !== seq || !on) return;
+  drawDock(items);
+  const x = load();
+  if (!x.list.length) { if (bar) bar.hidden = true; document.body.classList.remove("flow-on"); return; }
+  const curF = x.list.find((f) => keyOf(f) === x.cur) ?? x.list[0];
+  const st = await flowStatus(curF.id, curF.kind, B);
+  if (n !== seq) return;
+  if (!st) { // 지운 대상이면 목록에서 뺀다
+    x.list = x.list.filter((f) => f !== curF); x.cur = x.list[0] ? keyOf(x.list[0]) : null; save(x);
+    return refreshFlow();
+  }
+  x.list = x.list.map((f) => (f === curF ? { ...f, name: st.name } : f)); x.cur = keyOf(curF); save(x);
+  drawNav(x, st);
 }
 
 // 관리 화면을 열면 켠다(학과장·관리자·옵저버). 메뉴를 옮기거나 홈페이지 반영이 끝나면 다시 확인.
+const onHash = () => setTimeout(refreshFlow, 600);
+const onChanged = () => setTimeout(refreshFlow, 300);
 export function initFlow() {
   if (on) return;
   on = true;
-  window.addEventListener("hashchange", () => setTimeout(refreshFlow, 600));
-  window.addEventListener("comsw:changed", () => setTimeout(refreshFlow, 300));
+  window.addEventListener("hashchange", onHash);
+  window.addEventListener("comsw:changed", onChanged);
   refreshFlow();
 }
-export function stopFlow() { on = false; bar?.remove(); bar = null; }
+export function stopFlow() {
+  on = false;
+  window.removeEventListener("hashchange", onHash);
+  window.removeEventListener("comsw:changed", onChanged);
+  bar?.remove(); bar = null; dock?.remove(); dock = null;
+  document.body?.classList.remove("flow-on");
+}

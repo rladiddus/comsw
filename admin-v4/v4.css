@@ -413,3 +413,24 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .flow-step.wait button { color: #b45309; }
 .flow-tail { display: flex; align-items: center; gap: 6px; }
 .flow-focus { outline: 2px solid #b45309; outline-offset: 2px; }
+/* 미완료 알약(2026-12-08): 기본 왼쪽 아래(사용방법 위), 끌어서 옮김. 목록은 알약 위(화면 위쪽에 두면 아래로) */
+.flow-dock { position: fixed; left: 14px; bottom: 74px; z-index: 950; }
+.flow-pill { border: 0; border-radius: 999px; padding: 8px 14px; background: #b45309; color: #fff; font-weight: 700; font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,.18); cursor: grab; touch-action: none; }
+.flow-pill.clear { background: #3f8f5a; }
+.flow-pop { position: absolute; left: 0; bottom: calc(100% + 8px); width: 380px; max-height: 60vh; overflow: auto; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.16); font-size: 13px; }
+.flow-pop.down { bottom: auto; top: calc(100% + 8px); }
+.flow-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.flow-chip { border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 3px 9px; font-size: 12px; cursor: pointer; }
+.flow-chip[aria-pressed="true"] { background: #1f2d24; border-color: #1f2d24; color: #fff; }
+.flow-chip.gray { color: #8a8a8a; }
+.flow-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.flow-items li { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; }
+.flow-items li.gray { opacity: .6; }
+.flow-item { flex: 1; display: grid; grid-template-columns: auto 1fr; column-gap: 6px; border: 0; background: none; padding: 6px 8px; text-align: left; cursor: pointer; border-radius: 8px; }
+.flow-item:hover { background: #f3f5f2; }
+.flow-item small { grid-column: 1 / -1; color: var(--muted, #888); }
+.flow-kind { font-size: 11px; color: #b45309; align-self: center; }
+.flow-x { border: 0; background: none; color: #aaa; padding: 0 8px; cursor: pointer; }
+.flow-unhide { border: 0; background: none; color: var(--muted, #888); text-decoration: underline; margin-top: 6px; cursor: pointer; font-size: 12px; }
+/* 진행 네비가 펼쳐져 있는 동안 내용이 가려지지 않게 */
+body.flow-on #content { padding-bottom: 110px; }

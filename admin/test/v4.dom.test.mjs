@@ -2445,6 +2445,66 @@ test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누�
   }
 });
 
+test("미완료 알약(2026-12-08): 할 수 있는 일만 세고, 분류 칩, 항목을 누르면 강사·방학 특강 진행 네비", async () => {
+  data.useDb(db());
+  const { flowStatus, pendingItems, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
+  const state = async (id, kind) => Object.fromEntries((await flowStatus(id, kind)).steps.map((s) => [s.key, s.state]));
+  assert.deepEqual(await state("i1", "instructor"), { create: "done", dept: "done", listed: "done", photo: "now", curriculum: "done" }, "김강사: 사진만 남음");
+  assert.deepEqual(await state("v1", "vacation"), { create: "done", subjects: "done", curriculum: "wait", common: "todo", show: "now" }, "겨울 특강: 강사 제출 대기");
+  const cats = Object.fromEntries((await pendingItems()).map((it) => [`${it.kind}:${it.id}`, it.cats.join(",")]));
+  assert.deepEqual(cats, { "subject:s1": "confirm,polish,steps", "subject:s2": "polish,steps", "subject:s3": "polish,steps", "instructor:i1": "confirm,steps", "vacation:v1": "wait" });
+  const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
+  Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage, HashChangeEvent: dom.window.HashChangeEvent });
+  try {
+    for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
+    initFlow();
+    await flush(); await flush();
+    const pill = document.querySelector(".flow-pill");
+    assert.equal(pill.textContent, "미완료 4", "강사 제출 대기(방학 특강)는 세지 않음");
+    assert.equal(document.querySelector(".flow-nav:not([hidden])"), null, "항목을 고르기 전에는 네비 없음");
+    pill.click();
+    const pop = document.querySelector(".flow-pop");
+    assert.equal(pop.hidden, false);
+    const chips = [...pop.querySelectorAll(".flow-chip")].map((b) => b.textContent);
+    assert.deepEqual(chips, ["전체 4", "확정 대기 2", "다듬기 필요 3", "단계 미완료 4", "강사 제출 대기 1"]);
+    [...pop.querySelectorAll(".flow-chip")].at(-1).click();
+    const only = [...document.querySelectorAll(".flow-pop .flow-item")];
+    assert.equal(only.length, 1);
+    assert.match(only[0].textContent, /방학 특강2026 겨울.*③ 강사 커리큘럼 강사 제출 대기/);
+    [...document.querySelectorAll(".flow-pop .flow-chip")][0].click();
+    [...document.querySelectorAll(".flow-pop .flow-item")].find((b) => b.textContent.includes("김강사")).click();
+    await flush(); await flush();
+    const nav = document.querySelector(".flow-nav");
+    assert.match(nav.textContent, /강사 진행/);
+    assert.ok(document.body.classList.contains("flow-on"), "네비가 펼쳐진 동안 아래 여백");
+    [...nav.querySelectorAll(".flow-step button")].find((b) => b.textContent.includes("프로필 사진")).click();
+    assert.equal(dom.window.location.hash, "#/instructors/i1", "그 강사 팝업(프로필)");
+    // 숨기기
+    document.querySelector(".flow-pill").click();
+    [...document.querySelectorAll(".flow-pop .flow-x")][0].click();
+    await flush(); await flush();
+    assert.equal(document.querySelector(".flow-pill").textContent, "미완료 3");
+    assert.match(document.querySelector(".flow-pop").textContent, /숨긴 항목 1개 다시 보기/);
+  } finally {
+    stopFlow();
+    for (const k of ["comsw_v4_flow", "comsw_v4_flow_hidden", "comsw_v4_flow_pill"]) dom.window.localStorage.removeItem(k);
+    Object.assign(globalThis, saved);
+  }
+  assert.equal(document.querySelector(".flow-pill"), null);
+  assert.equal(document.body.classList.contains("flow-on"), false);
+});
+
+test("방학 특강 주소로 열기(2026-12-08): #/vacation/특강/과목 → 그 특강, 그 과목", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  changes.resetTracking();
+  data.useDb(db());
+  const main = document.getElementById("content");
+  await (await import("../../admin-v4/js/pages/vacation.mjs")).render({ main, params: ["v1", "s1"] });
+  await flush();
+  assert.match(main.querySelector(".vac-pick [aria-pressed='true']")?.textContent ?? "", /캐드1/);
+  assert.match(main.querySelector("[aria-pressed='true'], .on")?.textContent ?? "", /2026 겨울/);
+});
+
 test("진행 네비 주소로 열기(2026-12-08): #/courses/subjects/과목 → 과목 팝업, #/instructors/강사/curriculum/과목 → 커리큘럼 탭", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   changes.resetTracking();

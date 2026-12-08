@@ -1,5 +1,6 @@
 // 강사: 목록(홈페이지 노출 스위치·이번 제출) → 강사를 누르면 팝업(프로필 / 커리큘럼: 왼쪽 과목, 오른쪽 내용). 이번 제출만 보고, AI는 버튼으로만, [확정] = 그 한 건만 공개.
 import * as data from "../data.mjs";
+import { startFlow } from "../flow.mjs";
 import { h, head, box, table, tabs, pill, media, dl, fill, empty, note, busy, publishBanner, modal, toggleSwitch, pickImage, filterBar, hasText, sourcePhoto, siteSpot } from "../ui.mjs";
 import { curriculumUnits, stepState } from "../rules.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
@@ -438,7 +439,8 @@ function instructorForm(p, { cat, links, isubs, reload }) {
   ok.onclick = () => busy(ok, popMsg, async () => {
     if (!f.name.trim()) throw new Error("강사 이름을 입력해주세요");
     if (!confirm(`${f.name.trim()} 강사 정보를 저장할까요? 홈페이지에 바로 반영됩니다.`)) return;
-    await data.call("comsw_v4_save_instructor", { p_id: p?.id ?? null, p: { ...f, name: f.name.trim() } });
+    const id = await data.call("comsw_v4_save_instructor", { p_id: p?.id ?? null, p: { ...f, name: f.name.trim() } });
+    if (!p && typeof id === "string" && id) startFlow(id, f.name.trim(), "instructor"); // 새 강사 → 하단 진행 네비
     pop.close();
     await reload();
   });

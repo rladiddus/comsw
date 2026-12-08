@@ -373,7 +373,7 @@ test("과목 팝업: 보기로 열리고 [닫기] 옆 [수정]으로 고침, [�
   [...main.querySelectorAll("tr.pick")].find((tr) => tr.textContent.includes("캐드1")).click();
   await flush();
   const dlg = document.querySelector("dialog.modal");
-  assert.deepEqual([...dlg.querySelectorAll(".modal-head button")].map((b) => b.textContent), ["닫기", "수정"], "팝업 위 [사이트 적용] 없음");
+  assert.deepEqual([...dlg.querySelectorAll(".modal-head button")].map((b) => b.textContent), ["진행 네비", "닫기", "수정"], "팝업 위 [사이트 적용] 없음(제목 옆 [진행 네비]만)");
   assert.equal(dlg.querySelectorAll("textarea").length, 0, "처음엔 보기");
   [...dlg.querySelectorAll(".modal-head button")].find((b) => b.textContent === "수정").click();
   await flush();
@@ -2400,4 +2400,65 @@ test("홈페이지 어디에 나오는지(2026-12-08): 학과 구성 과정내�
   const roadmap = await open("roadmap");
   await flush();
   assert.ok(spots(roadmap).includes("../roadmap.html"), "로드맵 단계 → 전체 수업");
+});
+
+test("하단 진행 네비(2026-12-08): 단계 상태는 실제 자료로, 누르면 그 화면 주소로, 접기·끝내기", async () => {
+  const fake = db();
+  data.useDb(fake);
+  const { flowStatus, startFlow, initFlow, stopFlow } = await import("../../admin-v4/js/flow.mjs");
+  const state = async (id) => Object.fromEntries((await flowStatus(id)).steps.map((s) => [s.key, s.state]));
+  assert.deepEqual(await state("s1"), { create: "done", dept: "done", roadmap: "now", instructor: "done", curriculum: "done", common: "todo", prep: "done" }, "캐드1");
+  assert.deepEqual(await state("s3"), { create: "done", dept: "done", roadmap: "now", instructor: "todo", curriculum: "todo", common: "done", prep: "todo" }, "아트 드로잉");
+  assert.equal(await flowStatus("없음"), null);
+  const saved = { window: globalThis.window, localStorage: globalThis.localStorage, HashChangeEvent: globalThis.HashChangeEvent };
+  Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage, HashChangeEvent: dom.window.HashChangeEvent });
+  try {
+    dom.window.localStorage.removeItem("comsw_v4_flow");
+    initFlow();
+    startFlow("s1", "캐드1");
+    await flush();
+    const nav = document.querySelector(".flow-nav");
+    assert.ok(nav && !nav.hidden);
+    assert.match(nav.textContent, /캐드1/);
+    assert.match(nav.textContent, /5\/7/);
+    const btn = (label) => [...nav.querySelectorAll(".flow-step button")].find((b) => b.textContent.includes(label));
+    assert.ok(btn("학과 구성").closest("li").classList.contains("done"));
+    assert.ok(btn("로드맵").closest("li").classList.contains("now"), "지금 할 단계 강조");
+    btn("로드맵").click();
+    assert.equal(dom.window.location.hash, "#/roadmap/d1/s1", "그 학과 로드맵, 그 과목 카드로");
+    btn("준비물").click();
+    assert.equal(decodeURIComponent(dom.window.location.hash), "#/prep/캐드", "기준 과목 준비물 팝업");
+    btn("강사 커리큘럼").click();
+    assert.equal(dom.window.location.hash, "#/instructors/i1/curriculum/s1", "그 강사 커리큘럼 탭, 그 과목");
+    [...nav.querySelectorAll("button")].find((b) => b.textContent === "접기").click();
+    await flush();
+    assert.match(document.querySelector(".flow-nav").textContent, /진행: 캐드1 5\/7/);
+    document.querySelector(".flow-nav .flow-open").click();
+    await flush();
+    [...document.querySelectorAll(".flow-nav button")].find((b) => b.textContent === "끝내기").click();
+    await flush();
+    assert.equal(document.querySelector(".flow-nav").hidden, true, "끝내면 사라짐");
+  } finally {
+    stopFlow();
+    dom.window.localStorage.removeItem("comsw_v4_flow");
+    Object.assign(globalThis, saved);
+  }
+});
+
+test("진행 네비 주소로 열기(2026-12-08): #/courses/subjects/과목 → 과목 팝업, #/instructors/강사/curriculum/과목 → 커리큘럼 탭", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  changes.resetTracking();
+  data.useDb(db());
+  const main = document.getElementById("content");
+  await (await import("../../admin-v4/js/pages/courses.mjs")).render({ main, params: ["subjects", "s3"] });
+  await flush();
+  assert.match([...document.querySelectorAll("dialog.modal")].at(-1)?.querySelector(".modal-head h3")?.textContent ?? "", /아트 드로잉/);
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  changes.resetTracking();
+  await (await import("../../admin-v4/js/pages/instructors.mjs")).render({ main, params: ["i1", "curriculum", "s1"] });
+  await flush(); await flush();
+  const pop = [...document.querySelectorAll("dialog.modal")].at(-1);
+  assert.ok(pop, "강사 팝업");
+  assert.equal(pop.querySelector(".tabs [aria-selected='true'], .tabs .on, .tabs button.active")?.textContent ?? [...pop.querySelectorAll(".tabs button")].find((b) => b.getAttribute("aria-pressed") === "true" || b.classList.contains("on"))?.textContent, "커리큘럼");
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
 });

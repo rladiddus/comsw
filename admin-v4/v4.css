@@ -390,3 +390,26 @@ td.nowrap, td.nowrap .btn { white-space: nowrap; }
 .instant::after { content: "바로 반영"; display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.5; vertical-align: middle; background: #fff4e5; color: #b45309; border: 1px solid #f5d49b; }
 .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 10000; padding: 10px 18px; border-radius: 8px; background: #1f2d24; color: #fff; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
 .change-bar .bar-sub { display: block; font-size: 12px; color: #b45309; }
+/* 하단 진행 네비(2026-12-08): 화면 아래 가운데. 오른쪽 아래 '적용 전' 창과 겹치지 않게 오른쪽을 비움 */
+.flow-nav { position: fixed; left: 196px; right: 420px; bottom: 12px; z-index: 900; display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.12); font-size: 13px; }
+.flow-nav.folded { left: auto; right: 420px; padding: 4px; }
+.flow-nav .flow-open { border: 0; background: none; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+.flow-head { display: grid; gap: 2px; min-width: 110px; }
+.flow-kicker { font-size: 11px; color: var(--muted, #888); }
+.flow-name { font-size: 14px; }
+.flow-steps { display: flex; flex: 1; align-items: center; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.flow-step { display: flex; align-items: center; flex: 1; min-width: 0; }
+.flow-step:first-child { flex: 0 0 auto; }
+.flow-line { flex: 1; height: 2px; min-width: 8px; margin: 0 4px; background: var(--line); }
+.flow-step.done .flow-line, .flow-step.now .flow-line, .flow-step.wait .flow-line { background: #3f8f5a; }
+.flow-step button { display: grid; grid-template-columns: auto auto; column-gap: 5px; align-items: center; border: 0; background: none; padding: 3px 4px; border-radius: 6px; cursor: pointer; color: #9a9a9a; white-space: nowrap; text-align: left; }
+.flow-step button:hover { background: #f3f5f2; }
+.flow-num { grid-row: span 2; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11px; font-weight: 700; }
+.flow-note { grid-column: 2; font-size: 10px; color: var(--muted, #888); max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.flow-step.done button { color: #3f8f5a; }
+.flow-step.done .flow-num { background: #3f8f5a; border-color: #3f8f5a; color: #fff; }
+.flow-step.now button { color: #1f2d24; font-weight: 700; }
+.flow-step.now .flow-num { background: #1f2d24; border-color: #1f2d24; color: #fff; }
+.flow-step.wait button { color: #b45309; }
+.flow-tail { display: flex; align-items: center; gap: 6px; }
+.flow-focus { outline: 2px solid #b45309; outline-offset: 2px; }

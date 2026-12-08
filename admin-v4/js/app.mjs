@@ -8,6 +8,7 @@ import { setReadOnly } from "./data.mjs";
 import { useDb } from "./data.mjs";
 import { h, fail } from "./ui.mjs";
 import { resetTracking, unsaved } from "./changes.mjs";
+import { initFlow, stopFlow } from "./flow.mjs";
 
 const $ = (sel) => document.querySelector(sel);
 let session = null;
@@ -59,9 +60,11 @@ export function startApp({ role, email, uid, displayName }) {
   window.addEventListener("hashchange", route);
   window.addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
   route();
+  if (role !== "teacher") initFlow(); // 하단 진행 네비(새 과목)
 }
 
 export function stopApp() {
+  stopFlow();
   window.removeEventListener("hashchange", route);
   try { localStorage.removeItem("comsw_v4_help_role"); } catch { /* 없음 */ }
   resetTracking(); // 로그인 화면에 '바뀐 설정' 창이 남지 않게

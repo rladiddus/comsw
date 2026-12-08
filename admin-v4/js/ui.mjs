@@ -21,12 +21,12 @@ export const box = (title, ...kids) => h("section", { class: "box" }, title && h
 export const empty = (text) => h("div", { class: "empty" }, text);
 export const note = (text) => h("div", { class: "note" }, text);
 // 잠깐 떴다 사라지는 안내(화면 위 가운데). 바로 반영되는 작업이 끝났을 때(2026-12-08).
-export function toast(text) {
+export function toast(text, ms = 2600) {
   if (typeof document === "undefined") return;
   document.querySelector(".toast")?.remove();
   const el = h("div", { class: "toast", role: "status" }, text);
   document.body.append(el);
-  setTimeout(() => el.remove(), 2600);
+  setTimeout(() => el.remove(), ms);
 }
 // 이 글이 홈페이지 어디에 나오는지 한 줄 + [홈페이지에서 보기 ↗](새 탭). page = 공개 사이트 파일(관리 화면 한 단계 위).
 export const siteSpot = (where, page) => h("div", { class: "site-spot" }, h("span", {}, "홈페이지: ", h("b", {}, where)),

@@ -2,7 +2,8 @@
 // 과목을 누르면 팝업(강사 팝업과 같은 크기): 왼쪽 강사 넣기·빼기, 오른쪽 공통 4단계(문구·대표 이미지). 바꾸면 떠 있는 창으로 저장·적용.
 // 학과 추가·이름 수정, 과목 삭제·복원은 팝업에서 눌러 바로 반영.
 import * as data from "../data.mjs";
-import { h, head, box, table, tabs, pill, fill, note, fail, busy, publishBanner, modal, filterBar, hasText, toggleSwitch } from "../ui.mjs";
+import { startFlow } from "../flow.mjs";
+import { h, head, box, table, tabs, pill, fill, note, fail, busy, publishBanner, modal, filterBar, hasText, toggleSwitch, toast } from "../ui.mjs";
 import { baseName, curriculumUnits, deptOrder, stepState } from "../rules.mjs";
 import { deptLayout, moveItem } from "./dept-layout.mjs";
 import { assignedFirst, commonEditor, fillFrom } from "./common-editor.mjs";
@@ -15,6 +16,8 @@ let state = { tab: "depts", dept: null };
 export async function render({ main, params = [] }) {
   if (params[0]) state.tab = params[0];
   if (params[1]) state.dept = params[1];
+  const openId = params[2] ?? (state.tab === "subjects" ? params[1] : null); // 진행 네비: 이 과목 팝업을 바로 연다
+  if (state.tab === "subjects" && params[1]) state.dept = null;
   const reload = () => render({ main });
   main.replaceChildren(head("학과·과목", "학과마다 과목 구성과 순서를 정하고, 과목마다 공통 4단계 커리큘럼을 정리합니다."));
   const body = h("div");
@@ -145,6 +148,9 @@ export async function render({ main, params = [] }) {
         finally { offBox.disabled = false; }
       } });
       pop.dlg.querySelector(".modal-head h3").append(h("label", { class: "instant", style: "display:inline-flex;align-items:center;gap:6px;margin-left:14px;font-weight:600;font-size:14px;cursor:pointer" }, offBox, "대면수업"));
+      // [진행 네비]: 이 과목을 홈페이지에 다 보이게 하는 단계를 화면 아래에 띄움(2026-12-08)
+      pop.dlg.querySelector(".modal-head h3").append(h("button", { type: "button", class: "btn small", style: "margin-left:14px;font-size:12px", title: "이 과목을 홈페이지에 다 보이게 하는 단계를 화면 아래에 띄웁니다",
+        onclick: () => { startFlow(s.id, s.name); toast("화면 아래 진행 네비에서 단계를 눌러 이어가세요", 4000); } }, "진행 네비"));
       // 왼쪽 칸은 '공통 준비물(과목)' 버튼이 한 줄에 들어갈 만큼 넓게(최소 240px)
       pop.dlg.style.setProperty("--picks", "minmax(240px, max-content)");
       pop.dlg.classList.add("modal-fit"); // 높이는 내용만큼(빈 아래쪽 없이), 화면보다 크면 안에서 스크롤
@@ -291,7 +297,8 @@ export async function render({ main, params = [] }) {
         const ok = h("button", { type: "button", class: "btn primary instant" }, "만들기");
         ok.onclick = () => busy(ok, m, async () => {
           if (!input.value.trim()) throw new Error("과목 이름을 입력해주세요");
-          await data.call("comsw_v4_create_subject", { p_name: input.value.trim(), p_vacation: false });
+          const id = await data.call("comsw_v4_create_subject", { p_name: input.value.trim(), p_vacation: false });
+          if (typeof id === "string" && id) startFlow(id, input.value.trim()); // 하단 진행 네비 시작
           state.tab = "subjects"; reload();
         });
         view = [box("일반 과목 만들기", m,
@@ -312,6 +319,7 @@ export async function render({ main, params = [] }) {
       out.replaceChildren(banner, msg, top, ...view);
     };
     draw();
+    if (openId) setTimeout(() => { const s = subjects.find((x) => x.id === openId); if (s) openSubject(s, { withDelete: state.tab === "subjects" }); });
     return out;
   });
 }

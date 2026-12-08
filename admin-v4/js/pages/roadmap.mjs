@@ -17,7 +17,9 @@ export function remapJoins(order, from, joins) {
   return order.slice(0, -1).map((x, i) => keep.has(`${x}|${order[i + 1]}`));
 }
 
-export async function render({ main }) {
+export async function render({ main, params = [] }) {
+  if (params[0]) pick = params[0];
+  const focus = params[1] ?? null; // 진행 네비: 이 과목 단계 카드로
   main.replaceChildren(head("로드맵", "학과·과목 순서대로 로드맵 단계를 만듭니다. 과목을 끌어서 로드맵 순서만 바꿀 수 있고, 과목 사이 [+]를 켜면 두 과목이 한 단계로 묶입니다."));
   const body = h("div");
   main.append(body);
@@ -207,7 +209,7 @@ export async function render({ main }) {
             } }),
           "타학과 동기화") : null;
         // 이름 칸은 두 줄 높이로 고정(과목이 하나든 둘이든 글 상자가 같은 위치)
-        return h("div", { class: "step" }, h("b", { class: "rm-label" }, roadmapLabel(g.map((s) => s.name))), area,
+        return h("div", { class: `step${focus && g.some((x) => x.id === focus) ? " flow-focus" : ""}` }, h("b", { class: "rm-label" }, roadmapLabel(g.map((s) => s.name))), area,
           h("div", { class: "actions" }, aiBtn, syncBox));
       };
       out.replaceChildren(banner, msg,
@@ -234,6 +236,7 @@ export async function render({ main }) {
       onApplied: () => render({ main }), // 그 학과 편집기는 그대로 두고(함께 적용할 수 있음) 새로 그림
     });
     draw();
+    if (focus) setTimeout(() => out.querySelector(".flow-focus")?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 300);
     return out;
   });
 }

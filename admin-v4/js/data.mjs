@@ -97,6 +97,8 @@ export async function call(name, args = {}) {
       : error.message);
   }
   if (INSTANT[name] && !applying.on && typeof document !== "undefined") (await import("./ui.mjs")).toast(INSTANT[name]);
+  // 저장·반영이 끝났다고 알림(하단 진행 네비가 단계 상태를 다시 확인)
+  if ((publishes(name) || name === "comsw_submit_curriculum") && typeof window !== "undefined") window.dispatchEvent(new Event("comsw:changed"));
   return data;
 }
 // 다른 곳에서 고치고 사이트에 반영하지 않은 변경이 있나(있으면 V4 확정이 멈춤). DB 준비 전이면 null.

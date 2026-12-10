@@ -676,6 +676,8 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
     }
+    // 방학 특강 과목 이름 뒤 '(방학)'은 홈페이지에 보이지 않게(2026-12-10)
+    function vacName(name) { return String(name == null ? '' : name).replace(/\s*\(방학\)/g, '').trim(); }
     function chunkSubjects(subjects) {
       const pattern = [3, 4, 4, 3, 2];
       const rows = [];
@@ -729,7 +731,7 @@
         return '<div class="vacation-pill-row">'
           + row.map(function(name) {
             return '<div class="vacation-pill" data-name="' + escapeHtml(name) + '">'
-              + escapeHtml(name) + '</div>';
+              + escapeHtml(vacName(name)) + '</div>';
           }).join('')
           + '</div>';
       }).join('');
@@ -1119,67 +1121,6 @@
       return { title: info.tabName, subjects: subjects, imageUrl: info.imageUrl };
     }
 
-    /** baseName과 매칭되는 모든 variant 블록 반환 (서버의 getVacationSubjectDetail과 동일 출력) */
-    async function getVacationSubjectDetailFromSupabase(baseName) {
-      if (!baseName) return { baseName: '', variants: [], error: 'baseName 없음' };
-      const info = await _vacGetDataInfo();
-      if (!info.tabName) {
-        return { baseName: baseName, variants: [], error: '"방학 특강" 행 또는 I열을 찾지 못했습니다.' };
-      }
-      const rows = await window.ComswSupabase.fetchSheetRows(
-        info.tabName,
-        (window.COMSW_SUPABASE_CONFIG.sources && window.COMSW_SUPABASE_CONFIG.sources.instructorCurriculum) || 'instructor_curriculum'
-      );
-      // Supabase 동기화 시 fillMergedValues_()가 이미 forward-fill했으므로,
-      // 클라이언트는 각 행의 A~I열을 그대로 신뢰하면 됨.
-      // 단, B열의 연속 동일값 구간이 "블록(variant)"이므로 인접 행을 묶는다.
-      const targetBase = baseName.replace(/\s+/g, '');
-      const blocks = [];
-      let blockStart = -1;
-      let blockB = '';
-      for (let i = 0; i < rows.length; i++) {
-        const vals = _vacGetRaw(rows[i]);
-        const bVal = _vacNorm(vals[1]);
-        if (!bVal) {
-          if (blockStart >= 0) blocks.push({ startIdx: blockStart, endIdx: i - 1, bVal: blockB });
-          blockStart = -1; blockB = '';
-          continue;
-        }
-        if (blockStart < 0 || bVal !== blockB) {
-          if (blockStart >= 0) blocks.push({ startIdx: blockStart, endIdx: i - 1, bVal: blockB });
-          blockStart = i; blockB = bVal;
-        }
-      }
-      if (blockStart >= 0) blocks.push({ startIdx: blockStart, endIdx: rows.length - 1, bVal: blockB });
-
-      const matched = blocks.filter(function(blk) {
-        const stripped = blk.bVal.replace(/\s*\d+$/, '').trim();
-        return stripped.replace(/\s+/g, '') === targetBase;
-      });
-
-      const variants = matched.map(function(blk) {
-        const startVals = _vacGetRaw(rows[blk.startIdx]);
-        const steps = [];
-        for (let r = blk.startIdx; r <= blk.endIdx; r++) {
-          const vals = _vacGetRaw(rows[r]);
-          let img = _vacNorm(vals[5]);   // F열: 이미지
-          const curric = _vacNorm(vals[4]); // E열: 커리큘럼
-          if (img) {
-            try { img = _vacConvertDriveUrl(img); } catch (ce) {}
-          }
-          steps.push({ image: img, curriculum: curric });
-        }
-        return {
-          subjectFull: blk.bVal,
-          teacher:     _vacNorm(startVals[0]),  // A열
-          time:        _vacNorm(startVals[8]),  // I열
-          supplies:    _vacNorm(startVals[7]),  // H열
-          steps:       steps
-        };
-      });
-
-      return { baseName: baseName, variants: variants };
-    }
 
     /* ============================================== */
     /*  데이터 로드                                       */
@@ -1262,45 +1203,46 @@
     let popupOpen = false;
     let wheelLockUntil = 0;
 
-    function openCurriculumPopup(baseName) {
-      if (!baseName) return;
-      // 즉시 팝업을 비어있는 상태로 표시 (로딩 느낌)
-      const popup = document.getElementById('curriculum-popup');
-      document.getElementById('popup-title-subject').textContent = baseName;
-      document.getElementById('popup-teacher').textContent  = '';
-      document.getElementById('popup-time').textContent     = '';
-      document.getElementById('popup-supplies').textContent = '';
-      document.getElementById('popup-cards').innerHTML =
-        '<div class="vacation-empty" style="width:100%;">불러오는 중...</div>';
-      document.getElementById('popup-counter').textContent = '';
-      popup.classList.add('visible');
-      popup.setAttribute('aria-hidden', 'false');
-      popupOpen = true;
-      applyPopupScale();
-
-      getVacationSubjectDetailFromSupabase(baseName)
-        .then(function(data) {
-          if (!popupOpen) return;
-          currentDetail = data || { variants: [] };
-          currentVariantIdx = 0;
-          if (!currentDetail.variants || currentDetail.variants.length === 0) {
-            document.getElementById('popup-cards').innerHTML =
-              '<div class="vacation-empty" style="width:100%;color:#c00;">'
-              + escapeHtml(currentDetail.error || '커리큘럼 정보가 없습니다.')
-              + '</div>';
-            document.getElementById('popup-counter').textContent = '';
-            updateNavButtonsState();
-            return;
-          }
-          renderVariant();
-        })
-        .catch(function(err) {
-          if (!popupOpen) return;
-          document.getElementById('popup-cards').innerHTML =
-            '<div class="vacation-empty" style="width:100%;color:#c00;">'
-            + escapeHtml('오류: ' + (err && err.message ? err.message : err))
-            + '</div>';
+    // 2026-12-10: 로드맵 과목 팝업(subject-popup.js)으로 — 한 화면에 그 과목 4단계, 썸네일을 누르면 크게 보기, ‹ ›로 다른 과목.
+    // 강사 줄이 과목별로 붙어 있지 않아도 과목·강사별로 모은다(예전엔 떨어진 줄마다 한 장씩 나왔음).
+    async function openCurriculumPopup(baseName) {
+      const SP = window.ComswSubjectPopup;
+      if (!SP || !baseName) return;
+      SP.loading();
+      try {
+        const info = await _vacGetDataInfo();
+        const rows = info.tabName ? await window.ComswSupabase.fetchSheetRows(info.tabName,
+          (window.COMSW_SUPABASE_CONFIG.sources && window.COMSW_SUPABASE_CONFIG.sources.instructorCurriculum) || 'instructor_curriculum') : [];
+        const groups = {}, order = [];
+        rows.forEach(function(row) {
+          const v = _vacGetRaw(row);
+          const b = _vacNorm(v[1]);
+          if (!b) return;
+          const key = b + '|' + _vacNorm(v[0]);
+          if (!groups[key]) { groups[key] = { b: b, base: b.replace(/\s*\d+$/, '').trim(), teacher: _vacNorm(v[0]), steps: [] }; order.push(key); }
+          groups[key].steps.push({ label: _vacNorm(v[2]), content: _vacNorm(v[4]), img: _vacNorm(v[5]) });
         });
+        const list = order.map(function(k) { return groups[k]; });
+        // 같은 과목을 강사 여럿이 하면 이름 뒤에 강사
+        const nameOf = function(g) {
+          return vacName(g.b) + (g.teacher && list.filter(function(x) { return x.b === g.b; }).length > 1 ? ' ' + g.teacher : '');
+        };
+        const spRows = [];
+        list.forEach(function(g) {
+          g.steps.map(function(s, i) { return { s: s, n: parseInt(s.label, 10) || i + 1, i: i }; })
+            .sort(function(a, b) { return a.n - b.n || a.i - b.i; })
+            .forEach(function(x) { spRows.push(['', '방학', nameOf(g), x.s.label || (x.n + '단계'), '', x.s.content, '', x.s.img]); });
+        });
+        const pills = Array.prototype.map.call(document.querySelectorAll('.vacation-pill'), function(p) { return p.getAttribute('data-name'); });
+        const flat = function(s) { return String(s).replace(/\s+/g, ''); };
+        const labels = pills.map(function(p) {
+          return list.filter(function(g) { return flat(g.base) === flat(p); }).map(nameOf)
+            .filter(function(n, i, a) { return a.indexOf(n) === i; }).join(',');
+        });
+        SP.open({ deptName: '방학', engName: info.tabName, labels: labels, index: Math.max(0, pills.indexOf(baseName)), rows: spRows });
+      } catch (err) {
+        SP.error('오류: ' + (err && err.message ? err.message : err));
+      }
     }
 
     function closeCurriculumPopup() {
@@ -1428,6 +1370,7 @@
     document.getElementById('popup-prev-btn').addEventListener('click', prevVariant);
     document.getElementById('popup-next-btn').addEventListener('click', nextVariant);
   </script>
+<script src="./assets/js/subject-popup.js?v=11"></script>
 <script src="./assets/js/footer-menu.js?v=menu-order-2"></script>
 </body>
 </html>

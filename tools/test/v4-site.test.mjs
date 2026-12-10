@@ -126,3 +126,17 @@ test("방학 특강 배경(20261210020000): 공개 중인 특강 배경, 없으�
   await as(db, "authenticated", TEACHER);
   await assert.rejects(db.query(`select comsw_v4_set_vacation_background($1, 'https://a/x.jpg')`, [v]), /권한/);
 });
+
+test("방학 특강 공개 자료(20261210030000): 그 특강에 넣은 과목 줄만, 넣으면 다시 나옴", async () => {
+  const { db, s1, s2 } = await setup();
+  const { rows: [{ v }] } = await db.query(`select comsw_v4_save_vacation(null, '2026 겨울', $1::uuid[], true) v`, [[s2]]);
+  await as(db, null);
+  const t = (await db.query(`insert into instructors(name) values ('김강사') returning id`)).rows[0].id;
+  for (const s of [s1, s2]) await db.query(`insert into instructor_curricula(set_id, instructor_id, subject_id, step_label, written, status, vacation)
+    values ($1, $2, $3, '1단계', '내용', 'approved', true)`, [v, t, s]);
+  await as(db, "authenticated", HEAD);
+  await db.query(`select comsw_publish()`);
+  assert.deepEqual(sheet(await latest(db), "2026 겨울").map((x) => x[1]), ["일러스트"], "특강에 없는 포토샵은 빠짐");
+  await db.query(`select comsw_v4_save_vacation($1, '2026 겨울', $2::uuid[], true)`, [v, [s1, s2]]);
+  assert.deepEqual(sheet(await latest(db), "2026 겨울").map((x) => x[1]).sort(), ["일러스트", "포토샵"]);
+});

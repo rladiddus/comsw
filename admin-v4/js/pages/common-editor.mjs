@@ -135,7 +135,10 @@ export function commonEditor(subject, cat, current, { msg, reload, set = null, e
           draw();
         } }, "강사 내용 가져오기");
         const isDraft = blank && chosen.length && JSON.stringify(st.steps) === JSON.stringify(auto);
-        const draftText = `강사 ${chosen.length}명의 내용으로 채운 초안입니다(아직 홈페이지에 공개되지 않음). `;
+        // 방학 특강은 공통이 없으면 홈페이지에 강사 커리큘럼이 그대로 나온다(일반 수업은 공통 전에는 안 나옴)
+        const draftText = set
+          ? `지금 홈페이지에는 ${chosen.map((u) => nameOf.get(u.instructor_id) ?? "강사").join(", ")} 강사의 커리큘럼이 그대로 보입니다. 아래는 그 내용으로 채운 공통 4단계 초안입니다(아직 공개 안 됨${chosen.length === 1 ? ", 강사가 한 명이면 그대로 두어도 됩니다" : ""}). `
+          : `강사 ${chosen.length}명의 내용으로 채운 초안입니다(아직 홈페이지에 공개되지 않음). `;
         const aiTip = chosen.length > 1 ? "[AI 공통 정리]로 글을 정리한 뒤 " : "";
         const draftNote = !isDraft ? null
           : editing ? note(`${draftText}${aiTip || "확인한 뒤 "}오른쪽 아래 [사이트 적용]을 누르세요.`)

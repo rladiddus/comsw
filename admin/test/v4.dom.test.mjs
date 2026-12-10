@@ -854,6 +854,38 @@ test("방학 특강 [배경이미지]: 팝업에서 파일 고르기·끌어다 
   document.querySelectorAll("dialog").forEach((d) => d.remove());
 });
 
+test("방학 특강 과목 순서(2026-12-10): 저장한 순서대로, 왼쪽 목록을 끌어 바꾸면 오른쪽 아래 창 → p_subjects 순서", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const extra = {
+    subjects: [{ id: "s1", name: "포토샵", sort_order: 0 }, { id: "s8", name: "AI베이직(방학)", is_vacation: true, sort_order: 1 }, { id: "s9", name: "파이썬(방학)", is_vacation: true, sort_order: 2 }],
+    vacation_set_subjects: [{ set_id: "v1", subject_id: "s1", sort_order: 2 }, { set_id: "v1", subject_id: "s8", sort_order: 1 }, { set_id: "v1", subject_id: "s9", sort_order: 3 }],
+  };
+  const ex = fakeSupabase(extra);
+  const base = fake.from.bind(fake);
+  fake.from = (t) => (t in extra ? ex.from(t) : base(t));
+  const calls = [];
+  fake.rpc = async (name, args) => { calls.push([name, args]); return { data: name === "comsw_v4_unpublished" ? false : "v1", error: null }; };
+  const main = await open("vacation", undefined, fake);
+  [...main.querySelectorAll("button")].find((b) => b.textContent.startsWith("2026 겨울")).click();
+  await flush();
+  const rows = () => [...main.querySelectorAll(".vac-pick")];
+  assert.deepEqual(rows().map((r) => r.querySelector("button").title), ["AI베이직(방학)", "포토샵", "파이썬(방학)"], "저장한 순서(가나다 아님)");
+  assert.ok(rows().every((r) => r.draggable));
+  const ev = (el, type, y = 0) => { const e = new dom.window.Event(type, { bubbles: true, cancelable: true }); e.clientY = y; el.dispatchEvent(e); };
+  const [a, , c] = rows();
+  ev(c, "dragstart");
+  c.getBoundingClientRect = () => ({ top: 0, height: 10, left: 0, width: 10 });
+  ev(rows()[0], "dragover", -5); // 맨 앞(위쪽 절반)
+  ev(rows()[0], "drop", -5);
+  await flush();
+  assert.deepEqual(rows().map((r) => r.querySelector("button").title), ["파이썬(방학)", "AI베이직(방학)", "포토샵"]);
+  assert.match(document.querySelector(".change-bar").textContent, /적용 전 1곳/);
+  await changes.applyTracked("vacation:v1"); await flush();
+  assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_vacation")[1].p_subjects, ["s9", "s8", "s1"]);
+  void a;
+});
+
 test("목록 거르기: 강사(이름 검색·학과·홈페이지 노출), 준비물(기준·적용 과목 검색·학과·공통 준비물)", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const fake = db();

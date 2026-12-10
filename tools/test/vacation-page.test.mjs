@@ -35,4 +35,17 @@ for (const page of ["vacation.html", "vacation_tablet.html"]) {
     assert.ok(w.document.getElementById("sp-lightbox").classList.contains("visible"), "썸네일을 누르면 크게 보기");
     assert.equal(w.document.querySelector(".sp-lb-media img").getAttribute("src"), "https://x/1.png");
   });
+  test(`${page}: 알약 줄은 3개 또는 4개씩 무작위(전체가 1·2·5개일 때만 예외), 순서는 그대로`, () => {
+    const html = readFileSync(new URL(page, ROOT), "utf8").replaceAll("\r\n", "\n");
+    const chunk = new Function(`${html.match(/ {4}function chunkSubjects\([\s\S]*?\n {4}}\n/)[0]}return chunkSubjects;`)();
+    const sizes = new Set();
+    for (let n = 1; n <= 30; n++) for (let k = 0; k < 100; k++) {
+      const list = [...Array(n).keys()];
+      const rows = chunk(list);
+      assert.deepEqual(rows.flat(), list);
+      if (![1, 2, 5].includes(n)) assert.ok(rows.every((r) => r.length === 3 || r.length === 4), `${n}개: ${rows.map((r) => r.length)}`);
+      if (n === 17) sizes.add(rows.map((r) => r.length).join());
+    }
+    assert.ok(sizes.size > 1, "새로 열 때마다 줄 모양이 달라짐");
+  });
 }

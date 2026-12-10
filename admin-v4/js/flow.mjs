@@ -193,7 +193,9 @@ function vacationItem(B, v) {
   const rows = cur.filter((c) => c.set_id === v.id && subs.includes(c.subject_id)); // 뺀 과목의 예전 자료는 안 셈
   const approved = rows.filter((c) => c.status === "approved");
   const pending = rows.filter((c) => c.status === "pending");
-  const noCommon = subs.filter((sid) => !vsteps.some((w) => w.subject_id === sid && w.set_id === v.id));
+  // 공통 4단계: 확정했거나, 확정 강사가 한 명이면 완료(방학 특강은 공통이 없으면 그 강사 커리큘럼이 그대로 공개됨, 2026-12-10)
+  const teachers = (sid) => new Set(approved.filter((c) => c.subject_id === sid).map((c) => c.instructor_id)).size;
+  const noCommon = subs.filter((sid) => !vsteps.some((w) => w.subject_id === sid && w.set_id === v.id) && teachers(sid) !== 1);
   const shown = settings.find((s) => s.key === "vacation_set_id")?.value;
   const steps = finish([
     { key: "create", label: "특강 만들기", done: true, go: ["vacation", v.id] },

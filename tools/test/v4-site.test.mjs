@@ -140,3 +140,19 @@ test("방학 특강 공개 자료(20261210030000): 그 특강에 넣은 과목 �
   await db.query(`select comsw_v4_save_vacation($1, '2026 겨울', $2::uuid[], true)`, [v, [s1, s2]]);
   assert.deepEqual(sheet(await latest(db), "2026 겨울").map((x) => x[1]).sort(), ["일러스트", "포토샵"]);
 });
+
+test("방학 특강 과목 순서(20261210040000): 저장한 배열 순서대로 공개 줄 번호, 순서 바꾸면 다시", async () => {
+  const { db, s1, s2 } = await setup();
+  const { rows: [{ v }] } = await db.query(`select comsw_v4_save_vacation(null, '2026 겨울', $1::uuid[], true) v`, [[s2, s1]]);
+  await as(db, null);
+  const t = (await db.query(`insert into instructors(name) values ('김강사') returning id`)).rows[0].id;
+  for (const s of [s1, s2]) await db.query(`insert into instructor_curricula(set_id, instructor_id, subject_id, step_label, written, status, vacation)
+    values ($1, $2, $3, '1단계', '내용', 'approved', true)`, [v, t, s]);
+  assert.deepEqual((await db.query(`select subject_id from vacation_set_subjects where set_id = $1 order by sort_order`, [v])).rows.map((r) => r.subject_id), [s2, s1]);
+  await as(db, "authenticated", HEAD);
+  await db.query(`select comsw_publish()`);
+  const order = async () => (await latest(db)).filter((r) => r.sheet_name === "2026 겨울").sort((a, b) => a.row_number - b.row_number).map((r) => r.data.values[1]);
+  assert.deepEqual(await order(), ["일러스트", "포토샵"]);
+  await db.query(`select comsw_v4_save_vacation($1, '2026 겨울', $2::uuid[], true)`, [v, [s1, s2]]);
+  assert.deepEqual(await order(), ["포토샵", "일러스트"]);
+});

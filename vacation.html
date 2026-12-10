@@ -678,17 +678,16 @@
     }
     // 방학 특강 과목 이름 뒤 '(방학)'은 홈페이지에 보이지 않게(2026-12-10)
     function vacName(name) { return String(name == null ? '' : name).replace(/\s*\(방학\)/g, '').trim(); }
+    // 한 줄에 3개 또는 4개를 무작위로(2026-12-10). 마지막 줄도 되도록 3~4개가 되게 고른다(전체가 1·2·5개면 어쩔 수 없음).
     function chunkSubjects(subjects) {
-      const pattern = [3, 4, 4, 3, 2];
       const rows = [];
       let index = 0;
-      for (let i = 0; i < pattern.length && index < subjects.length; i++) {
-        rows.push(subjects.slice(index, index + pattern[i]));
-        index += pattern[i];
-      }
       while (index < subjects.length) {
-        rows.push(subjects.slice(index, index + 4));
-        index += 4;
+        const rest = subjects.length - index;
+        const ok = [3, 4].filter(function(n) { return rest === n || (rest - n >= 3 && rest - n !== 5); });
+        const size = ok.length ? ok[Math.floor(Math.random() * ok.length)] : Math.min(rest, 4);
+        rows.push(subjects.slice(index, index + size));
+        index += size;
       }
       return rows;
     }

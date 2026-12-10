@@ -13,7 +13,7 @@ test("방학 특강 공통: 확정 전에는 공개 그대로, 확정하면 그 
   const il = await one(`insert into subjects(name) values ('일러스트1') returning id`);
   const vac = await one(`insert into curriculum_sets(name, is_vacation) values ('2026 겨울', true) returning id`);
   const gen = await one(`insert into curriculum_sets(name) values ('시각학과') returning id`);
-  await db.query(`insert into vacation_set_subjects values ($1,$2),($1,$3)`, [vac, ps, il]);
+  await db.query(`insert into vacation_set_subjects(set_id, subject_id, sort_order) values ($1,$2,1),($1,$3,2)`, [vac, ps, il]); // 과목 순서(20261210040000)
   const i1 = await one(`insert into instructors(name) values ('김강사') returning id`);
   const rows = [];
   for (let n = 1; n <= 4; n++) {

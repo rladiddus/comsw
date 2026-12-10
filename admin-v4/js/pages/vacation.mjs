@@ -5,6 +5,7 @@ import * as data from "../data.mjs";
 import { startFlow } from "../flow.mjs";
 import { h, head, box, tabs, pill, fill, empty, note, busy, publishBanner, toggleSwitch, modal } from "../ui.mjs";
 import { commonEditor } from "./common-editor.mjs";
+import { moveItem } from "./dept-layout.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
 import { track, canSwitch, untrack, unsaved, check } from "../changes.mjs";
 
@@ -26,6 +27,11 @@ export async function render({ main, params = [] }) {
     const all = data.live(cat.subjects);
     const vacSubjects = all.filter((s) => s.is_vacation || cat.vacLinks.some((l) => l.subject_id === s.id)).sort((a, b) => a.name.localeCompare(b.name, "ko"));
     const byId = new Map(all.map((s) => [s.id, s]));
+    // 특강 과목 순서: 저장한 순서(sort_order), 없으면 한글 이름 먼저 가나다
+    const linksOf = (setId) => cat.vacLinks.filter((l) => l.set_id === setId)
+      .sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || (byId.get(a.subject_id)?.name ?? "").localeCompare(byId.get(b.subject_id)?.name ?? "", "ko"))
+      .map((l) => l.subject_id);
+    let dragSub = null;
     const msg = h("div");
     const out = h("div");
     const banner = await publishBanner(data.unpublished);
@@ -45,12 +51,12 @@ export async function render({ main, params = [] }) {
       const ekey = v.id;
       // 특강 설정: 바꾸면 떠 있는 창. 화면을 다시 그려도 지금 편집 상태(edits)를 쓴다.
       if (!edits.has(ekey)) {
-        const base = { name: v?.name ?? "", subjects: cat.vacLinks.filter((l) => l.set_id === v?.id).map((l) => l.subject_id).sort(), show: v ? v.id === shown : false, bg: v?.background_url ?? "" };
+        const base = { name: v?.name ?? "", subjects: linksOf(v?.id), show: v ? v.id === shown : false, bg: v?.background_url ?? "" };
         const st = JSON.parse(JSON.stringify(base));
         edits.set(ekey, st);
         track({
           id: `vacation:${ekey}`, slot: "vacation", title: v ? `${v.name} 구성` : "새 방학 특강", baseline: base,
-          read: () => ({ ...st, subjects: [...st.subjects].sort() }), write: (x) => { Object.assign(st, JSON.parse(JSON.stringify(x))); draw(); },
+          read: () => ({ ...st, subjects: [...st.subjects] }), write: (x) => { Object.assign(st, JSON.parse(JSON.stringify(x))); draw(); },
           apply: async (x) => {
             if (!x.name.trim()) throw new Error("특강 이름을 입력해주세요");
             const { bg, ...rest } = x;
@@ -74,16 +80,30 @@ export async function render({ main, params = [] }) {
             toggleSwitch(st.show, "홈페이지 방학 특강 페이지에 이 특강 공개", (next) => { st.show = next; draw(); }),
             // [과목 추가]: 학과 구성의 과목 추가와 같은 팝업, 방학 특강 과목만(체크하면 넣고 풀면 뺌, 2026-11-27)
             h("button", { type: "button", class: "btn", onclick: () => subjectPicker(`${v.name} 과목 고르기`, cat, vacSubjects, st.subjects,
-              (ids) => { st.subjects = ids; draw(); }) }, "과목 추가"),
+              (ids) => { st.subjects = [...st.subjects.filter((x) => ids.includes(x)), ...ids.filter((x) => !st.subjects.includes(x))]; draw(); }) }, "과목 추가"),
             // [배경이미지]: 홈페이지 방학 특강 페이지 배경(2026-12-10). 바꾸면 오른쪽 아래 창으로
             h("button", { type: "button", class: "btn", onclick: () => bgPopup(v) }, "배경이미지",
               st.bg !== (v.background_url ?? "") ? [" ", pill("적용 전", "neutral")] : null))));
       // 왼쪽: 이 특강 과목(넣기·빼기)
       const count = (sid) => new Set(rows.filter((r) => r.set_id === v?.id && r.subject_id === sid).map((r) => r.instructor_id)).size;
       const linked = (sid) => cat.vacLinks.some((l) => l.set_id === v?.id && l.subject_id === sid);
-      const mine = st.subjects.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, "ko"));
+      const mine = st.subjects.map((id) => byId.get(id)).filter(Boolean); // 저장한 순서 = 홈페이지 알약 순서
+      const clear = () => picks.querySelectorAll(".drop-before,.drop-after").forEach((x) => x.classList.remove("drop-before", "drop-after"));
       if (!mine.some((s) => s.id === open)) open = mine.find((s) => linked(s.id))?.id ?? null;
-      const picks = h("div", { class: "picks" }, mine.length ? mine.map((s) => h("div", { class: "vac-pick" },
+      const picks = h("div", { class: "picks" }, mine.length ? mine.map((s, i) => h("div", {
+        class: "vac-pick drag-row", draggable: "true", title: "끌어서 순서 바꾸기(홈페이지 알약 순서)",
+        ondragstart: (e) => { dragSub = s.id; e.currentTarget.classList.add("dragging"); e.dataTransfer?.setData("text/plain", s.id); },
+        ondragend: (e) => { dragSub = null; e.currentTarget.classList.remove("dragging"); clear(); },
+        ondragover: (e) => { if (!dragSub) return; e.preventDefault(); const row = e.currentTarget, r = row.getBoundingClientRect(); clear(); row.classList.add(e.clientY > r.top + r.height / 2 ? "drop-after" : "drop-before"); },
+        ondrop: (e) => {
+          e.preventDefault();
+          if (!dragSub) return;
+          const ids = mine.map((x) => x.id);
+          st.subjects = moveItem(ids, ids.indexOf(dragSub), i + (e.currentTarget.classList.contains("drop-after") ? 1 : 0));
+          dragSub = null;
+          draw();
+        },
+      },
         h("button", { type: "button", "aria-pressed": String(s.id === open), title: s.name, onclick: () => { if (s.id === open || !leaveEditor()) return; open = s.id; draw(); } },
           s.name, " ", !linked(s.id) ? pill("적용 전", "neutral") : count(s.id) ? pill(`강사 ${count(s.id)}`, "neutral") : null,
           v && vsteps.some((x) => x.set_id === v.id && x.subject_id === s.id) ? pill("공통 확정") : null),
@@ -189,7 +209,7 @@ export async function render({ main, params = [] }) {
           // 공개 중인 그 특강 구성 + 새 과목(이름·공개는 그대로)
           await data.call("comsw_v4_save_vacation", {
             p_id: v.id, p_name: v.name, p_show: v.id === shown,
-            p_subjects: [...cat.vacLinks.filter((l) => l.set_id === v.id).map((l) => l.subject_id), id],
+            p_subjects: [...linksOf(v.id), id],
           });
           pick = v.id; open = id;
         }

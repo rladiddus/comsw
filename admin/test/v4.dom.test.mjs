@@ -1449,6 +1449,14 @@ test("이번 제출이 1단계여도 학과장이 원래 문구를 고치고 [+ 
   assert.equal(dlg.querySelectorAll(".steps .step-col").length, 4);
   assert.ok(![...dlg.querySelectorAll("button")].some((b) => b.textContent === "+ 단계 추가"), "4단계면 추가 버튼 없음");
   ["2", "3", "4"].forEach((n) => type(dlg.querySelector(`textarea[aria-label='${n}단계 원래 문구']`), `새 ${n}`));
+  await flush();
+  assert.ok(!document.querySelector(".change-bar") || document.querySelector(".change-bar").hidden, "검수 전 제출은 오른쪽 아래 창 없이 [확정] 하나로(2026-12-10)");
+  const asked = [];
+  globalThis.confirm = (t) => { asked.push(t); return false; };
+  dlg.querySelector(".modal-head button").click(); // 닫기 → 확정 안 한 고친 내용이 있어 묻고, 취소하면 그대로
+  assert.match(asked[0] ?? "", /확정하지 않은 고친 내용/);
+  assert.ok(dlg.isConnected && dlg.open !== false, "취소하면 닫히지 않음");
+  globalThis.confirm = () => true;
   const ok = [...dlg.querySelectorAll("button")].find((b) => b.textContent === "확정");
   assert.equal(ok.disabled, false);
   ok.click();

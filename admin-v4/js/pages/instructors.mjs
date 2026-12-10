@@ -84,7 +84,8 @@ export async function render({ main, params = [] }) {
       shownPop?.close?.();
       shownPop?.remove();
       pop = modal(p.name, inner, {
-        beforeClose: () => !p.units.some((u) => unsaved(`curriculum:${u.key}`)) || confirm("임시 저장하지 않은 바뀐 내용이 있습니다. 닫으면 사라집니다. 닫을까요?"),
+        beforeClose: () => (!p.units.some((u) => unsaved(`curriculum:${u.key}`)) || confirm("임시 저장하지 않은 바뀐 내용이 있습니다. 닫으면 사라집니다. 닫을까요?"))
+          && (!p.units.some(pendingChanged) || confirm("확정하지 않은 고친 내용이 있습니다. 닫으면 사라집니다. 닫을까요?")),
         onClose: () => { for (const u of p.units) { untrack(`curriculum:${u.key}`); work.delete(u.key); } keep.id = null; keep.edit = null; pop = null; shownPop = null; redrawPop = null; },
         actions: [accountBtn, infoBtn, aiHead, editBtn],
       });
@@ -278,7 +279,7 @@ function curriculum(p, cat, { msg, reload, again, editBtn, aiHead }) {
     // 원래 문구·홈페이지 문구·이미지 고치기, [+ 단계 추가](4단계까지), 4단계를 넘으면 ×로 지우기. 번호는 화면 순서대로 1단계부터.
     const pending = !!u.pending.length;
     const rows = pending ? u.pending : u.approved;
-    const base = { steps: rows.map((r) => ({ key: r.id, id: r.id, written: r.written ?? "", summary: r.summary ?? "", media: r.media_url ?? "" })) };
+    const base = stepsOf(rows);
     if (!work.has(u.key) || !Array.isArray(work.get(u.key).steps)) work.set(u.key, JSON.parse(JSON.stringify(base))); // 예전 형식 임시 저장은 새로
     const w = work.get(u.key);
     const byId = new Map(rows.map((r) => [r.id, r]));
@@ -288,7 +289,8 @@ function curriculum(p, cat, { msg, reload, again, editBtn, aiHead }) {
     ];
     const trackId = `curriculum:${u.key}`;
     redrawPop = again;
-    if (!isTracked(trackId)) {
+    // 이번 제출(검수 전)은 오른쪽 아래 창 없이 [확정] 하나로(고친 것도 함께 확정, 2026-12-10 사용자 결정 (가))
+    if (!pending && !isTracked(trackId)) {
       track({
         id: trackId, slot: "curriculum", title: `${p.name} · ${title}`, baseline: base,
         read: () => work.get(u.key) ?? base,
@@ -532,4 +534,13 @@ function instructorForm(p, { cat, links, isubs, reload }) {
     },
     onApplied: () => { pop.close(); reload(); },
   });
+}
+
+// 커리큘럼 단계 편집 상태: [{key, id, written, summary, media}]
+function stepsOf(rows) {
+  return { steps: rows.map((r) => ({ key: r.id, id: r.id, written: r.written ?? "", summary: r.summary ?? "", media: r.media_url ?? "" })) };
+}
+// 이번 제출을 고쳤는데 아직 [확정]하지 않음(창에 안 쌓이므로 닫을 때 따로 묻는다)
+function pendingChanged(u) {
+  return !!u.pending.length && work.has(u.key) && JSON.stringify(work.get(u.key)) !== JSON.stringify(stepsOf(u.pending));
 }

@@ -12,6 +12,7 @@ test("학과 추가·이름 수정은 바로 공개, 학과 탭도 함께", asyn
   const { rows: [{ v }] } = await db.query(`select comsw_v4_save_department(null, ' 게임학과 ') v`);
   await as(db, null);
   assert.equal((await db.query(`select name from curriculum_sets where department_id = $1`, [v])).rows[0].name, "게임학과");
+  assert.equal((await db.query(`select is_active from departments where id = $1`, [v])).rows[0].is_active, false, "새 학과는 비공개로(20261210010000)");
   await as(db, "authenticated", HEAD);
   await assert.rejects(db.query(`select comsw_v4_save_department(null, '게임학과')`), /같은 이름/);
   await db.query(`select comsw_v4_save_department($1, '게임개발학과')`, [v]);

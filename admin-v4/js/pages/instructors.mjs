@@ -65,7 +65,7 @@ export async function render({ main, params = [] }) {
       const inner = h("div", { class: "modal-body" });
       const popMsg = h("div");
       const editBtn = h("button", { type: "button", class: "btn primary", hidden: true }, "수정");
-      // 프로필 탭: [정보 수정] = 학과장·관리자가 강사 정보를 직접 고침(바로 반영)
+      // 프로필 탭: [정보 수정] = 학과장·관리자가 강사 정보를 직접 고침(오른쪽 아래 창으로 반영)
       const infoBtn = h("button", { type: "button", class: "btn primary", hidden: true, onclick: () => instructorForm(p, { cat, links, isubs, reload }) }, "정보 수정");
       const accountBtn = h("button", { type: "button", class: "btn", hidden: true, onclick: () => accountForm(p, view, reload) }, p.account_uid ? "계정 연결 ✓" : "계정 연결");
       const aiHead = h("button", { type: "button", class: "btn", hidden: true }, "AI 문장 다듬기"); // 수정 중일 때 [수정] 왼쪽
@@ -108,7 +108,7 @@ export async function render({ main, params = [] }) {
     const again = view.find((p) => p.id === keep.id);
     if (again && params[2]) keep.unit = again.units.find((u) => u.subject_id === params[2] && (params[3] ? u.set_id === params[3] : !u.vacation))?.key ?? keep.unit; // [3] = 방학 특강
     if (again) setTimeout(() => openPop(again)); // 확정 뒤 다시 불러오면 보던 팝업을 다시 연다
-    // [+ 강사 추가]: 거르기 줄 오른쪽. 학과장·관리자가 직접 입력(바로 반영)
+    // [+ 강사 추가]: 거르기 줄 오른쪽. 학과장·관리자가 직접 입력(바로 만듦, 홈페이지 노출은 꺼진 채로)
     filter.el.append(h("button", { type: "button", class: "btn primary", style: "margin-left:auto", onclick: () => instructorForm(null, { cat, links, isubs, reload }) }, "+ 강사 추가"));
     return [await publishBanner(data.unpublished), msg, filter.el, listBox];
   });
@@ -413,7 +413,7 @@ function newCurriculum(p, u, cat, { msg, reload, again, editBtn }) {
 }
 
 // [계정 연결] 팝업(2026-12-08): 쌤톡 교육부 회원 중 이 강사의 계정을 고름(★ = 이름이 같음). 연결하면 강사가 직접 '내 커리큘럼'·'내 프로필'을 씀.
-// 바로 반영(홈페이지와는 상관없음). 다른 강사에 연결된 회원을 고르면 묻고 옮긴다.
+// 묻고 바로 반영(홈페이지와는 상관없음, 2026-12-10). 다른 강사에 연결된 회원이면 같은 확인에서 옮긴다고 알린다.
 function accountForm(p, people, reload) {
   const msg = h("div");
   const list = h("div");
@@ -421,9 +421,12 @@ function accountForm(p, people, reload) {
   const key = (x) => String(x ?? "").replace(/\s+/g, "");
   let members = null;
   const owner = (uid) => people.find((x) => x.account_uid === uid);
-  const save = (btn, uid) => busy(btn, msg, async () => {
+  const save = (btn, m) => busy(btn, msg, async () => {
+    const uid = m?.uid ?? null;
     const other = uid ? owner(uid) : null;
-    if (other && other.id !== p.id && !confirm(`이 계정은 '${other.name}' 강사에 연결돼 있습니다. '${p.name}' 강사로 옮길까요?`)) return;
+    if (uid && !confirm(`'${p.name}' 강사에 쌤톡 계정을 연결할까요?\n  쌤톡 이름: ${m.name} · 아이디: ${m.username || "—"} · 쌤톡 학과: ${m.majors.join(", ") || "—"}`
+      + (other && other.id !== p.id ? `\n\n지금 '${other.name}' 강사에 연결돼 있어 '${p.name}' 강사로 옮깁니다.` : "")
+      + "\n\n연결하면 이 강사가 쌤톡에서 직접 프로필·커리큘럼을 씁니다.")) return;
     if (!uid && !confirm(`'${p.name}' 강사의 계정 연결을 풀까요? 이 강사는 더는 직접 쓸 수 없고 학과장이 대신 씁니다.`)) return;
     await data.linkAccount(p.id, uid, other?.id ?? null);
     pop.close();
@@ -440,7 +443,7 @@ function accountForm(p, people, reload) {
       ["아이디", (m) => m.username || "—"],
       ["쌤톡 학과", (m) => m.majors.join(", ") || "—"],
       ["지금", (m) => (owner(m.uid)?.id === p.id ? pill("이 강사에 연결됨") : owner(m.uid) ? pill(`${owner(m.uid).name} 강사에 연결됨`, "neutral") : "—")],
-      ["", (m) => (owner(m.uid)?.id === p.id ? "" : h("button", { type: "button", class: "btn small instant", onclick: (e) => save(e.currentTarget, m.uid) }, "연결"))],
+      ["", (m) => (owner(m.uid)?.id === p.id ? "" : h("button", { type: "button", class: "btn small instant", onclick: (e) => save(e.currentTarget, m) }, "연결"))],
     ], rows) : empty("맞는 쌤톡 회원이 없습니다"));
   };
   const unlink = p.account_uid ? h("button", { type: "button", class: "btn", onclick: (e) => save(e.currentTarget, null) }, "연결 풀기") : null;
@@ -453,7 +456,8 @@ function accountForm(p, people, reload) {
     .catch((e) => list.replaceChildren(fail(`쌤톡 회원 목록을 불러오지 못했습니다: ${e.message}`)));
 }
 
-// 강사 추가·정보 수정 팝업(학과장·관리자가 직접 입력, [저장]하면 바로 반영). p = 기존 강사(없으면 새로)
+// 강사 추가·정보 수정 팝업(학과장·관리자가 직접 입력). p = 기존 강사(없으면 새로)
+// 추가: [저장]하면 바로 만듦(홈페이지 노출은 꺼진 채로). 정보 수정: 고치면 오른쪽 아래 창 [임시 저장]·[사이트 적용](2026-12-10)
 function instructorForm(p, { cat, links, isubs, reload }) {
   const f = {
     name: p?.name ?? "", career: p?.career ?? "", message: p?.message ?? "", photo_url: p?.photo_url ?? "", gender: p?.gender ?? "",
@@ -464,41 +468,68 @@ function instructorForm(p, { cat, links, isubs, reload }) {
   const subjects = data.live(cat.subjects).sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const nameOf = new Map(subjects.map((x) => [x.id, x.name]));
   const popMsg = h("div");
-  const photo = h("div");
-  const drawPhoto = () => photo.replaceChildren(h("button", { type: "button", class: "img-pick", title: "눌러서 사진 바꾸기(파일 고르기·끌어다 놓기)", "aria-label": "강사 사진 바꾸기",
-    onclick: async () => { const url = await pickImage("강사 사진", "image"); if (url) { f.photo_url = url; drawPhoto(); } } },
-  f.photo_url ? media(f.photo_url) : h("div", { class: "media" }, h("span", { class: "muted" }, "사진 없음 · 눌러서 올리기"))));
-  drawPhoto();
-  const deptBox = h("div", { class: "chips" }, cat.departments.map((d) => h("label", { class: "check-chip" },
-    h("input", { type: "checkbox", checked: f.departments.includes(d.id), onchange: (e) => { f.departments = e.target.checked ? [...f.departments, d.id] : f.departments.filter((x) => x !== d.id); } }), d.name)));
-  // 담당 과목: 고른 과목만 알약(× 빼기), [과목 검색] 팝업에서 골라 더한다
-  const subjList = h("div", { class: "chips" });
-  const drawSubjects = () => subjList.replaceChildren(...(f.subjects.length ? f.subjects.map((id) => h("span", { class: "pick-chip" }, nameOf.get(id) ?? "(삭제된 과목)",
-    h("button", { type: "button", "aria-label": `${nameOf.get(id)} 빼기`, title: "빼기", onclick: () => { f.subjects = f.subjects.filter((x) => x !== id); drawSubjects(); } }, "×")))
-    : [h("span", { class: "muted" }, "고른 과목이 없습니다")]));
-  drawSubjects();
-  const field = (label, el) => h("label", { class: "form-field" }, h("b", {}, label), el);
-  const ok = h("button", { type: "button", class: "btn primary instant" }, "저장");
-  const body = h("div", { class: "modal-body" }, popMsg, h("div", { class: "modal-main" }, h("section", { class: "box", style: "margin:0" },
-    h("div", { class: "inst-form" },
-      h("div", {},
-        field("이름", h("input", { value: f.name, "aria-label": "강사 이름", oninput: (e) => { f.name = e.target.value; } })),
-        // 성별·홈페이지 노출 칸은 뺌(2026-11-26 사용자 요청). 저장할 때는 원래 값(f.gender·f.is_listed)을 그대로 보냄.
-        // 홈페이지 노출은 강사 목록의 스위치로 바꾼다.
-        h("div", { class: "form-field" }, h("b", {}, "학과"), deptBox),
-        h("div", { class: "form-field" }, h("div", { class: "row" }, h("b", {}, "담당 과목"),
-          h("button", { type: "button", class: "btn small", onclick: () => subjectPicker("담당 과목 고르기", cat, subjects, f.subjects, (ids) => { f.subjects = ids; drawSubjects(); }) }, "과목 검색")), subjList),
-        field("경력", h("textarea", { rows: 6, value: f.career, "aria-label": "경력", oninput: (e) => { f.career = e.target.value; } })),
-        field("수강생에게 한마디", h("textarea", { rows: 3, value: f.message, "aria-label": "한마디", oninput: (e) => { f.message = e.target.value; } }))),
-      h("div", {}, h("b", {}, "사진"), photo, h("p", { class: "muted" }, "사진을 누르면 파일을 고르거나 끌어다 놓을 수 있습니다."))))));
-  const pop = modal(p ? `${p.name} 정보 수정` : "강사 추가", body, { actions: [ok] });
+  const form = h("div");
+  const drawForm = () => {
+    const photo = h("div");
+    const drawPhoto = () => photo.replaceChildren(h("button", { type: "button", class: "img-pick", title: "눌러서 사진 바꾸기(파일 고르기·끌어다 놓기)", "aria-label": "강사 사진 바꾸기",
+      onclick: async () => { const url = await pickImage("강사 사진", "image"); if (url) { f.photo_url = url; drawPhoto(); check(); } } },
+    f.photo_url ? media(f.photo_url) : h("div", { class: "media" }, h("span", { class: "muted" }, "사진 없음 · 눌러서 올리기"))));
+    drawPhoto();
+    const deptBox = h("div", { class: "chips" }, cat.departments.map((d) => h("label", { class: "check-chip" },
+      h("input", { type: "checkbox", checked: f.departments.includes(d.id), onchange: (e) => { f.departments = e.target.checked ? [...f.departments, d.id] : f.departments.filter((x) => x !== d.id); } }), d.name)));
+    // 담당 과목: 고른 과목만 알약(× 빼기), [과목 검색] 팝업에서 골라 더한다
+    const subjList = h("div", { class: "chips" });
+    const drawSubjects = () => subjList.replaceChildren(...(f.subjects.length ? f.subjects.map((id) => h("span", { class: "pick-chip" }, nameOf.get(id) ?? "(삭제된 과목)",
+      h("button", { type: "button", "aria-label": `${nameOf.get(id)} 빼기`, title: "빼기", onclick: () => { f.subjects = f.subjects.filter((x) => x !== id); drawSubjects(); } }, "×")))
+      : [h("span", { class: "muted" }, "고른 과목이 없습니다")]));
+    drawSubjects();
+    const field = (label, el) => h("label", { class: "form-field" }, h("b", {}, label), el);
+    const inner = h("div", { class: "inst-form" },
+        h("div", {},
+          field("이름", h("input", { value: f.name, "aria-label": "강사 이름", oninput: (e) => { f.name = e.target.value; } })),
+          // 성별·홈페이지 노출 칸은 뺌(2026-11-26 사용자 요청). 성별은 원래 값을 그대로 보내고, 홈페이지 노출은 추가 때만(꺼짐) 보냄.
+          // 홈페이지 노출은 강사 목록의 스위치로 바꾼다.
+          h("div", { class: "form-field" }, h("b", {}, "학과"), deptBox),
+          h("div", { class: "form-field" }, h("div", { class: "row" }, h("b", {}, "담당 과목"),
+            h("button", { type: "button", class: "btn small", onclick: () => subjectPicker("담당 과목 고르기", cat, subjects, f.subjects, (ids) => { f.subjects = ids; drawSubjects(); }) }, "과목 검색")), subjList),
+          field("경력", h("textarea", { rows: 6, value: f.career, "aria-label": "경력", oninput: (e) => { f.career = e.target.value; } })),
+          field("수강생에게 한마디", h("textarea", { rows: 3, value: f.message, "aria-label": "한마디", oninput: (e) => { f.message = e.target.value; } }))),
+        h("div", {}, h("b", {}, "사진"), photo, h("p", { class: "muted" }, "사진을 누르면 파일을 고르거나 끌어다 놓을 수 있습니다.")));
+    form.replaceChildren(inner);
+  };
+  drawForm();
+  const body = h("div", { class: "modal-body" }, popMsg,
+    p ? note("고치면 오른쪽 아래 창이 뜹니다. [사이트 적용]을 눌러야 홈페이지에 반영됩니다.") : null,
+    h("div", { class: "modal-main" }, h("section", { class: "box", style: "margin:0" }, form)));
+  if (!p) {
+    const ok = h("button", { type: "button", class: "btn primary instant make" }, "저장");
+    const pop = modal("강사 추가", body, { actions: [ok] });
+    pop.dlg.classList.add("modal-fit", "modal-mid");
+    ok.onclick = () => busy(ok, popMsg, async () => {
+      if (!f.name.trim()) throw new Error("강사 이름을 입력해주세요");
+      if (!confirm(`${f.name.trim()} 강사를 추가할까요? 홈페이지 노출은 꺼진 채로 만들어집니다.`)) return;
+      const id = await data.call("comsw_v4_save_instructor", { p_id: null, p: { ...f, name: f.name.trim() } });
+      if (typeof id === "string" && id) startFlow(id, f.name.trim(), "instructor"); // 새 강사 → 하단 진행 네비
+      pop.close();
+      await reload();
+    });
+    return;
+  }
+  // 정보 수정: 학과는 순서와 상관없이 비교. 홈페이지 노출은 보내지 않음(목록 스위치가 따로 반영, DB는 그대로 둠)
+  const tid = `instructor-info:${p.id}`;
+  const now = () => { const { is_listed, ...x } = f; return { ...x, departments: [...f.departments].sort() }; };
+  const pop = modal(`${p.name} 정보 수정`, body, {
+    beforeClose: () => !unsaved(tid) || confirm("임시 저장하지 않은 바뀐 내용이 있습니다. 닫으면 사라집니다. 닫을까요?"),
+    onClose: () => untrack(tid),
+  });
   pop.dlg.classList.add("modal-fit", "modal-mid");
-  ok.onclick = () => busy(ok, popMsg, async () => {
-    if (!f.name.trim()) throw new Error("강사 이름을 입력해주세요");
-    if (!confirm(`${f.name.trim()} 강사 정보를 저장할까요? 홈페이지에 바로 반영됩니다.`)) return;
-    const id = await data.call("comsw_v4_save_instructor", { p_id: p?.id ?? null, p: { ...f, name: f.name.trim() } });
-    if (!p && typeof id === "string" && id) startFlow(id, f.name.trim(), "instructor"); // 새 강사 → 하단 진행 네비
-    pop.close();
-    await reload();
+  track({
+    id: tid, title: `${p.name} 강사 정보`, baseline: now(), read: now,
+    write: (x) => { Object.assign(f, JSON.parse(JSON.stringify(x))); drawForm(); },
+    apply: async (x) => {
+      if (!String(x.name ?? "").trim()) throw new Error("강사 이름을 입력해주세요");
+      await data.call("comsw_v4_save_instructor", { p_id: p.id, p: { ...x, gender: x.gender ?? "", name: x.name.trim() } });
+    },
+    onApplied: () => { pop.close(); reload(); },
   });
 }

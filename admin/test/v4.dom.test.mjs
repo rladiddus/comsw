@@ -357,6 +357,7 @@ test("학과 구성: 끌어서 옮기기(moveItem), [+ 학과 추가] 팝업은 
   [...main.querySelectorAll("button")].find((b) => b.textContent === "+ 학과 추가").click();
   const dlg = document.querySelector("dialog.modal");
   type(dlg.querySelector("input[aria-label='학과 이름']"), "게임학과");
+  assert.ok([...dlg.querySelectorAll("button")].find((b) => b.textContent === "추가").classList.contains("make"), "바로 만듦 알약");
   [...dlg.querySelectorAll("button")].find((b) => b.textContent === "추가").click();
   await flush();
   assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_department"), ["comsw_v4_save_department", { p_id: null, p_name: "게임학과" }]);
@@ -793,7 +794,7 @@ test("방학 특강: 설정 제목 옆 '공개' 스위치로 켜고 끄기(체�
   assert.equal(calls.find(([n]) => n === "comsw_v4_save_vacation")[1].p_show, before !== "true");
 });
 
-test("방학 특강: 탭에 '(홈페이지)' 없음, [이름 수정]·[+ 새 방학 특강]은 학과명 수정처럼 팝업으로 바로 반영", async () => {
+test("방학 특강: 탭에 '(홈페이지)' 없음, [이름 수정]은 팝업 → 오른쪽 아래 창으로, [+ 새 방학 특강]은 바로 만듦", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const fake = db();
   const calls = [];
@@ -807,13 +808,19 @@ test("방학 특강: 탭에 '(홈페이지)' 없음, [이름 수정]·[+ 새 방
   let dlg = document.querySelector("dialog.modal");
   assert.match(dlg.textContent, /방학 특강 이름 수정/);
   type(dlg.querySelector("input[aria-label='방학 특강 이름']"), "2026 겨울특강");
-  [...dlg.querySelectorAll("button")].find((b) => b.textContent === "수정").click();
+  [...dlg.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
   await flush();
+  assert.ok(!calls.some(([n]) => n === "comsw_v4_save_vacation"), "확인만으로는 반영 안 함");
+  assert.match(main.textContent, /2026 겨울특강 설정 이름 적용 전/);
+  assert.match(document.querySelector(".change-bar").textContent, /적용 전 1곳/);
+  await changes.applyTracked("vacation:v1"); await flush();
   assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_vacation")[1], { p_id: "v1", p_name: "2026 겨울특강", p_subjects: ["s1"], p_show: false });
+  await flush();
   calls.length = 0;
   [...main.querySelectorAll("button")].find((b) => b.textContent === "+ 새 방학 특강").click();
   dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
   type(dlg.querySelector("input[aria-label='방학 특강 이름']"), "2027 여름");
+  assert.ok([...dlg.querySelectorAll("button")].find((b) => b.textContent === "추가").classList.contains("make"), "바로 만듦 알약");
   [...dlg.querySelectorAll("button")].find((b) => b.textContent === "추가").click();
   await flush();
   assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_vacation")[1], { p_id: null, p_name: "2027 여름", p_subjects: [], p_show: false });
@@ -1134,6 +1141,19 @@ test("하단 메뉴 켜기·끄기 스위치, 학과 알약 끌어서 순서·�
   await flush();
   const dep = calls.find(([n]) => n === "comsw_v4_save_departments")[1].p_items;
   assert.deepEqual(dep.map((x) => [x.id, x.sort_order, x.is_active]), [["d2", 0, true], ["d1", 1, false]], "고른 학과(건축학과) 비공개");
+  // 학과명 수정(2026-12-10): [확인]은 화면에만, 오른쪽 아래 창에서 반영. 순서·공개를 안 바꿨으면 학과 순서 저장은 안 부름
+  await flush();
+  calls.length = 0;
+  [...main.querySelectorAll("button")].find((b) => b.textContent === "학과명 수정").click();
+  let dp = [...document.querySelectorAll("dialog.modal")].at(-1);
+  type(dp.querySelector("input[aria-label='학과 이름']"), "건축디자인학과");
+  [...dp.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
+  await flush();
+  assert.ok(!calls.length, "확인만으로는 반영 안 함");
+  assert.ok(chips().includes("건축디자인학과"), "화면에는 새 이름");
+  assert.match(document.querySelector(".change-bar").textContent, /학과 순서·공개·이름/);
+  await changes.applyTracked("departments"); await flush();
+  assert.deepEqual(calls.filter(([n]) => n.startsWith("comsw_v4_save_department")), [["comsw_v4_save_department", { p_id: dep.find((x) => !x.is_active).id, p_name: "건축디자인학과" }]]);
 
   main = await open("courses", undefined, fake);
   [...main.querySelectorAll(".tabs button")].find((b) => b.textContent === "전체 과목").click();
@@ -1148,9 +1168,14 @@ test("하단 메뉴 켜기·끄기 스위치, 학과 알약 끌어서 순서·�
   rn().click();
   const rp = [...document.querySelectorAll("dialog.modal")].at(-1);
   type(rp.querySelector("input[aria-label='과목 이름']"), "캐드 기초");
-  [...rp.querySelectorAll("button")].find((b) => b.textContent === "수정").click();
+  [...rp.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
   await flush();
+  assert.ok(!calls.some(([n]) => n === "comsw_v4_rename_subject"), "확인만으로는 반영 안 함");
+  assert.match(dlg.textContent, /새 과목명: 캐드 기초 \(적용 전\)/);
+  assert.match(document.querySelector(".change-bar").textContent, /과목명\(캐드1\)/);
+  await changes.applyTracked("subject-name:s1"); await flush();
   assert.deepEqual(calls.find(([n]) => n === "comsw_v4_rename_subject")[1], { p_id: "s1", p_name: "캐드 기초" });
+  assert.ok(!dlg.isConnected, "반영하면 팝업을 닫고 다시 불러옴");
   document.querySelectorAll("dialog").forEach((d) => d.remove());
 
   main = await open("instructors", undefined, fake);
@@ -1178,6 +1203,18 @@ test("하단 메뉴 켜기·끄기 스위치, 학과 알약 끌어서 순서·�
   const form = [...document.querySelectorAll("dialog.modal")].at(-1);
   assert.equal(form.querySelector("input[aria-label='강사 이름']").value, "김강사");
   assert.ok(form.querySelector(".check-chip input").checked, "연결된 학과 체크");
+  // 정보 수정(2026-12-10): [저장] 없이 오른쪽 아래 창으로. 홈페이지 노출은 보내지 않음(목록 스위치가 따로)
+  assert.ok(![...form.querySelectorAll("button")].some((b) => b.textContent === "저장"), "[저장] 없음");
+  calls.length = 0;
+  type(form.querySelector("textarea[aria-label='경력']"), "새 경력");
+  await flush();
+  assert.ok(!calls.some(([n]) => n === "comsw_v4_save_instructor"));
+  assert.match(form.querySelector(".change-bar").textContent, /김강사 강사 정보/, "창은 정보 수정 팝업 안에");
+  await changes.applyTracked("instructor-info:i1"); await flush();
+  const upd = calls.find(([n]) => n === "comsw_v4_save_instructor")[1];
+  assert.equal(upd.p_id, "i1");
+  assert.equal(upd.p.career, "새 경력");
+  assert.ok(!("is_listed" in upd.p), "노출은 그대로 둠");
   document.querySelectorAll("dialog").forEach((d) => d.remove());
 });
 
@@ -1227,8 +1264,13 @@ test("강사 계정 연결·담당 방학 과목(2026-12-08): '직접 작성' �
     const names = [...acc.querySelectorAll("tbody tr")].map((tr) => tr.cells[0].textContent);
     assert.deepEqual(names, ["★ 김 신입", "가나다", "김강사"], "같은 이름 먼저, 연결된 회원은 아래");
     assert.match(acc.textContent, /김강사 강사에 연결됨/);
+    const asked = [];
+    globalThis.confirm = (t) => { asked.push(t); return true; };
     [...acc.querySelectorAll("tbody tr")][0].querySelector("button").click();
     await flush(); await flush();
+    assert.equal(asked.length, 1, "[연결]도 한 번 묻고 반영(2026-12-10)");
+    assert.match(asked[0], /'김신입' 강사에 쌤톡 계정을 연결할까요\?\n  쌤톡 이름: 김 신입/);
+    assert.doesNotMatch(asked[0], /옮깁니다/);
     assert.deepEqual(ex.calls.filter(([k]) => k === "update").map((c) => c.slice(1)), [["instructors", "i2", { account_uid: "u2" }]]);
     // 다른 강사에 연결된 회원 고르기 = 묻고 옮김
     document.querySelectorAll("dialog").forEach((d) => d.remove());
@@ -1240,8 +1282,11 @@ test("강사 계정 연결·담당 방학 과목(2026-12-08): '직접 작성' �
     const acc2 = [...document.querySelectorAll("dialog.modal")].at(-1);
     [...acc2.querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes("김강사")).querySelector("button").click();
     await flush(); await flush();
+    assert.equal(asked.length, 2, "옮기기도 한 번만 물음");
+    assert.match(asked[1], /지금 '김강사' 강사에 연결돼 있어 '김신입' 강사로 옮깁니다/);
     assert.deepEqual(ex.calls.filter(([k]) => k === "update").slice(1).map((c) => c.slice(2)), [["i1", { account_uid: null }], ["i2", { account_uid: "u1" }]]);
   } finally {
+    globalThis.confirm = () => true;
     data.useMembers(null);
     for (const d of [...document.querySelectorAll("dialog.modal")].reverse()) [...d.querySelectorAll(".modal-head button")].find((x) => x.textContent === "닫기")?.click(); // 강사 팝업 상태(keep)도 정리
     document.querySelectorAll("dialog").forEach((d) => d.remove());
@@ -2249,7 +2294,7 @@ test("옵저버(보기 전용): 관리 메뉴는 보이고 내 작업은 없음,
   }
 });
 
-test("선수강 과목: 학과 탭 과목 팝업 [선수강 과목 추가] → 그 학과 로드맵 앞 과목만 고르기 → 저장하고 목록에 보임", async () => {
+test("선수강 과목: 학과 탭 과목 팝업 [선수강 과목 추가] → 그 학과 로드맵 앞 과목만 고르기 → 목록에 보이고 오른쪽 아래 창으로 반영", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const fake = db();
   const local = fakeSupabase({
@@ -2277,8 +2322,12 @@ test("선수강 과목: 학과 탭 과목 팝업 [선수강 과목 추가] → �
   picker.querySelector("tr.pick").click();
   [...picker.querySelectorAll("button")].find((b) => b.textContent === "확인").click();
   await flush();
-  assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_prereqs"), ["comsw_v4_save_prereqs", { p_subject: "s1", p_prereqs: ["s2"] }]);
   assert.match(pop.textContent, /선수강: 캐드2/);
+  assert.ok(!calls.some(([n]) => n === "comsw_v4_save_prereqs"), "고르기만으로는 반영 안 함");
+  assert.match(pop.querySelector(".change-bar").textContent, /캐드1 선수강/);
+  await changes.applyTracked("prereqs:s1"); await flush();
+  assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_prereqs"), ["comsw_v4_save_prereqs", { p_subject: "s1", p_prereqs: ["s2"] }]);
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
 });
 
 test("로드맵 타학과 동기화(2026-12-03): 묶으면 다른 학과 문구가 들어가고 체크, 체크를 풀면 빈칸, 이미 같은 문구인 단계는 처음부터 체크", async () => {
@@ -2324,7 +2373,7 @@ test("로드맵 타학과 동기화(2026-12-03): 묶으면 다른 학과 문구�
   assert.ok(!barBtn("사이트 적용"), "처음 상태는 바뀐 것 없음");
 });
 
-test("대면 수업(2026-12-04): 과목 팝업 제목 옆 [대면수업] 체크 → 바로 저장, 다시 열면 체크된 채", async () => {
+test("대면 수업(2026-12-04): 과목 팝업 제목 옆 [대면수업] 체크 → 오른쪽 아래 창, 반영하면 팝업 닫고 다시 불러옴", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const fake = db();
   const local = fakeSupabase({
@@ -2345,25 +2394,22 @@ test("대면 수업(2026-12-04): 과목 팝업 제목 옆 [대면수업] 체크 
   const box = () => pop.querySelector(".modal-head h3 input[type=checkbox]");
   assert.match(pop.querySelector(".modal-head h3").textContent, /캐드1 · 공통 커리큘럼\(일반\)대면수업/);
   assert.equal(box().checked, false);
-  box().checked = true;
-  box().dispatchEvent(new document.defaultView.Event("change"));
+  const toggle = (on) => { box().checked = on; box().dispatchEvent(new document.defaultView.Event("change")); };
+  toggle(true);
   await flush();
+  assert.ok(!calls.some(([n]) => n === "comsw_v4_set_offline"), "체크만으로는 반영 안 함");
+  const bar = () => document.querySelector(".change-bar");
+  assert.match(bar().textContent, /적용 전 1곳.*캐드1 대면 수업/);
+  toggle(false);
+  await flush();
+  assert.equal(bar().hidden, true, "되돌리면 창이 사라짐");
+  toggle(true);
+  await flush();
+  barBtn("사이트 적용").click();
+  await flush(); await flush();
   assert.deepEqual(calls.find(([n]) => n === "comsw_v4_set_offline"), ["comsw_v4_set_offline", { p_subject: "s1", p_on: true }]);
-  const badge = () => chip().parentElement.querySelector(".pill.offline")?.textContent;
-  assert.equal(badge(), "대면", "학과 구성 목록 과목 옆에 '대면'");
-  box().checked = false;
-  box().dispatchEvent(new document.defaultView.Event("change"));
-  await flush();
-  assert.equal(badge(), undefined, "풀면 사라짐");
-  box().checked = true;
-  box().dispatchEvent(new document.defaultView.Event("change"));
-  await flush();
-  pop.close?.(); pop.remove();
-  chip().click();
-  await flush();
-  pop = [...document.querySelectorAll("dialog.modal")].at(-1);
-  assert.equal(box().checked, true, "다시 열어도 체크");
-  assert.equal(badge(), "대면");
+  assert.ok(!pop.isConnected, "반영하면 팝업을 닫음");
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
 });
 
 test("사이트 편집 메인 화면(2026-12-07): [PC]/[태블릿] 따로, 태블릿은 main_tablet으로 저장", async () => {

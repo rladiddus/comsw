@@ -60,11 +60,11 @@ export async function render({ main, params = [] }) {
         });
       }
       const st = edits.get(ekey);
-      // 제목 옆 [이름 수정](학과명 수정과 같은 팝업, 바로 반영), 오른쪽 '공개' 스위치(오른쪽 아래 창으로 반영)
+      // 제목 옆 [이름 수정](학과명 수정과 같은 팝업), '공개' 스위치 — 둘 다 오른쪽 아래 창으로 반영
       // 학과 구성 제목 줄처럼 한 줄 왼쪽부터: 제목 · [이름 수정] · 공개 스위치 · [과목 추가](2026-11-27)
       const settingsBox = box(null,
         h("div", { class: "actions", style: "flex-wrap:wrap" },
-          h("h3", { style: "margin:0" }, `${v.name} 설정`),
+          h("h3", { style: "margin:0" }, `${st.name} 설정`, st.name !== v.name ? " " : null, st.name !== v.name ? pill("이름 적용 전", "neutral") : null),
           h("button", { type: "button", class: "btn", onclick: () => namePopup(v) }, "이름 수정"),
           h("div", { class: "actions", style: "margin-left:8px" }, h("span", { class: "muted" }, "공개"),
             toggleSwitch(st.show, "홈페이지 방학 특강 페이지에 이 특강 공개", (next) => { st.show = next; draw(); }),
@@ -88,24 +88,22 @@ export async function render({ main, params = [] }) {
       out.replaceChildren(banner, msg, top, h("div", { style: "height:14px" }), settingsBox,
         h("div", { class: "side-list vac-body" }, left, rightPane(v, open ? byId.get(open) : null, linked)));
     };
-    // 특강 이름: 새로 만들기·이름 수정 팝업(학과 추가·학과명 수정과 같은 방식, 바로 반영). 과목·공개는 공개 중인 그대로 둔다.
+    // 특강 이름: 새로 만들기(바로 만듦, 공개는 꺼진 채로)·이름 수정(오른쪽 아래 창으로) 팝업. 학과 추가·학과명 수정과 같은 방식.
     const namePopup = (v) => {
       const popMsg = h("div");
-      const input = h("input", { value: v?.name ?? "", "aria-label": "방학 특강 이름", placeholder: "예: 2027년 여름방학특강", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
-      const ok = h("button", { type: "button", class: "btn primary instant" }, v ? "수정" : "추가");
+      const input = h("input", { value: v ? edits.get(v.id)?.name ?? v.name : "", "aria-label": "방학 특강 이름", placeholder: "예: 2027년 여름방학특강", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
+      const ok = h("button", { type: "button", class: v ? "btn primary" : "btn primary instant make" }, v ? "확인" : "추가");
       const pop = modal(v ? "방학 특강 이름 수정" : "새 방학 특강", h("section", { class: "box", style: "margin:0" }, popMsg,
         h("label", { class: "step", style: "display:block" }, h("b", {}, "방학 특강 이름"), input),
-        h("p", { class: "muted" }, v ? "바꾸면 사이트 전체에서 새 이름이 보입니다(바로 반영)." : "추가하면 바로 만들어지고, 과목을 넣어 구성할 수 있습니다(공개는 꺼진 채로)."),
+        h("p", { class: "muted" }, v ? "[확인]을 누르면 오른쪽 아래 창에 쌓이고, [사이트 적용]하면 사이트 전체에서 새 이름이 보입니다." : "추가하면 바로 만들어지고, 과목을 넣어 구성할 수 있습니다(공개는 꺼진 채로)."),
         h("div", { class: "actions" }, ok)));
       pop.dlg.classList.add("modal-small");
       ok.onclick = () => busy(ok, popMsg, async () => {
         const name = input.value.trim();
         if (!name) throw new Error("방학 특강 이름을 입력해주세요");
-        pick = await data.call("comsw_v4_save_vacation", {
-          p_id: v?.id ?? null, p_name: name,
-          p_subjects: v ? cat.vacLinks.filter((l) => l.set_id === v.id).map((l) => l.subject_id) : [],
-          p_show: v ? v.id === shown : false,
-        });
+        if (v) { edits.get(v.id).name = name; pop.close(); draw(); return; }
+        if (!canSwitch()) return;
+        pick = await data.call("comsw_v4_save_vacation", { p_id: null, p_name: name, p_subjects: [], p_show: false });
         pop.close();
         edits.clear();
         render({ main });
@@ -151,7 +149,7 @@ export async function render({ main, params = [] }) {
       const input = h("input", { "aria-label": "새 방학 특강 과목 이름", placeholder: "예: 여름방학 포토샵", style: "width:100%" });
       // 넣을 방학 특강(선택): 고르면 만들자마자 그 특강 과목 구성에 넣어 바로 반영
       const into = h("select", { "aria-label": "넣을 방학 특강" }, h("option", { value: "" }, "특강에 넣지 않음"), cat.vacations.map((v) => h("option", { value: v.id }, `${v.name}에 넣기`)));
-      const ok = h("button", { type: "button", class: "btn primary instant" }, "만들기");
+      const ok = h("button", { type: "button", class: "btn primary instant make" }, "만들기");
       ok.onclick = () => busy(ok, m, async () => {
         if (!input.value.trim()) throw new Error("과목 이름을 입력해주세요");
         const id = await data.call("comsw_v4_create_subject", { p_name: input.value.trim(), p_vacation: true });

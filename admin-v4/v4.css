@@ -448,3 +448,5 @@ body.flow-on #content { padding-bottom: 150px; }
 /* 진행 네비: 할 일이 모두 끝남 알림 */
 .flow-nav.flow-finished { background: light-dark(#d8f0d0, #23402f); }
 .flow-done { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; padding: 14px 0; font-size: 17px; color: var(--green); }
+/* 새로 만드는 버튼(학과 추가·과목 만들기·특강 추가·강사 추가): 홈페이지에는 아직 안 보임(2026-12-10) */
+.instant.make::after { content: "바로 만듦"; }

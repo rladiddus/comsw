@@ -1,6 +1,6 @@
 // 학과·과목: 학과 구성(학과 추가·이름 수정, 끌어서 순서) / 전체 과목(넓은 목록) / 삭제된 과목.
 // 과목을 누르면 팝업(강사 팝업과 같은 크기): 왼쪽 강사 넣기·빼기, 오른쪽 공통 4단계(문구·대표 이미지). 바꾸면 떠 있는 창으로 저장·적용.
-// 학과 추가·이름 수정, 과목 삭제·복원은 팝업에서 눌러 바로 반영.
+// 대면수업·선수강·과목명·학과명도 바꾸면 오른쪽 아래 창으로(2026-12-10). 학과 추가·과목 만들기(바로 만듦)와 과목 삭제·복원만 바로.
 import * as data from "../data.mjs";
 import { startFlow } from "../flow.mjs";
 import { h, head, box, table, tabs, pill, fill, note, fail, busy, publishBanner, modal, filterBar, hasText, toggleSwitch, toast } from "../ui.mjs";
@@ -10,6 +10,8 @@ import { assignedFirst, commonEditor, fillFrom } from "./common-editor.mjs";
 import { prepEditor } from "./prep.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
 import { canSwitch, unsaved, untrack, track } from "../changes.mjs";
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 let state = { tab: "depts", dept: null };
 
@@ -80,29 +82,33 @@ export async function render({ main, params = [] }) {
     // 과목 팝업: 왼쪽 강사, 오른쪽 공통 4단계. 전체 과목에서 열면 [과목 삭제]도.
     const openSubject = (s, { withDelete = false, deptId = null } = {}) => {
       const popMsg = h("div");
-      // 선수강 과목: 로드맵 앞 과목 중에서 체크 → 바로 저장·공개
+      // 대면수업·선수강·과목명: 바꾸면 오른쪽 아래 창에 쌓이고 [사이트 적용] 때 반영(2026-12-10)
+      const meta = { offline: !!s.is_offline, prereqs: prereqOf(s.id), name: s.name };
+      // 선수강 과목: 로드맵 앞 과목 중에서 체크
       const nameOf = (id) => subjects.find((x) => x.id === id)?.name;
       // width:0 + min-width:100%: 긴 목록이 왼쪽 박스를 넓히지 않고 박스 폭에서 줄바꿈
       const preList = h("p", { class: "muted", style: "margin:6px 0 0;width:0;min-width:100%;overflow-wrap:anywhere" });
-      const drawPre = () => { const n = prereqOf(s.id).map(nameOf).filter(Boolean); preList.textContent = n.length ? `선수강: ${n.join(", ")}` : ""; preList.hidden = !n.length; };
+      const drawPre = () => { const n = meta.prereqs.map(nameOf).filter(Boolean); preList.textContent = n.length ? `선수강: ${n.join(", ")}` : ""; preList.hidden = !n.length; };
       drawPre();
-      const preBtn = h("button", { type: "button", class: "btn instant", style: "white-space:nowrap;margin-top:8px", onclick: () => {
+      const preBtn = h("button", { type: "button", class: "btn", style: "white-space:nowrap;margin-top:8px", onclick: () => {
         const cand = earlierOf(s.id, deptId);
         if (!cand.length) { popMsg.replaceChildren(note("로드맵에서 이 과목 앞에 있는 과목이 없습니다.")); return; }
         const rank = (id) => { const i = cand.findIndex((x) => x.id === id); return i < 0 ? Infinity : i; };
-        subjectPicker(`${s.name} 선수강 과목 고르기`, cat, cand, prereqOf(s.id), (ids) => busy(preBtn, popMsg, async () => {
-          const sorted = [...ids].sort((a, b) => rank(a) - rank(b));
-          await data.call("comsw_v4_save_prereqs", { p_subject: s.id, p_prereqs: sorted });
-          pre = pre.filter((p) => p.subject_id !== s.id).concat(sorted.map((x, i) => ({ subject_id: s.id, prereq_id: x, sort_order: i + 1 })));
-          drawPre();
-        }));
+        subjectPicker(`${s.name} 선수강 과목 고르기`, cat, cand, meta.prereqs, (ids) => { meta.prereqs = [...ids].sort((a, b) => rank(a) - rank(b)); drawPre(); });
       } }, "선수강 과목 추가");
       const steps = stepsOf(s.id);
-      // 과목명 수정: 팝업 [수정]을 누른 동안만 보임(작은 팝업, 바로 반영)
-      const renameBtn = h("button", { type: "button", class: "btn", hidden: true, style: "margin-bottom:8px", onclick: () => renamePopup(s, () => { pop.close(); reload(); }) }, "과목명 수정");
+      const metaIds = [`offline:${s.id}`, `prereqs:${s.id}`, `subject-name:${s.id}`];
+      // 창에서 반영하면 팝업을 닫고 다시 불러옴(여러 곳을 한 번에 반영해도 한 번만)
+      let finished = false;
+      const after = () => { if (finished) return; finished = true; pop.close(); reload(); };
+      // 과목명 수정: 팝업 [수정]을 누른 동안만 보임(작은 팝업 → 오른쪽 아래 창)
+      const nameNote = h("p", { class: "muted", style: "margin:0 0 8px" });
+      const drawName = () => { nameNote.textContent = meta.name !== s.name ? `새 과목명: ${meta.name} (적용 전)` : ""; nameNote.hidden = meta.name === s.name; };
+      drawName();
+      const renameBtn = h("button", { type: "button", class: "btn", hidden: true, style: "margin-bottom:8px", onclick: () => renamePopup(meta.name, (n) => { meta.name = n; drawName(); }) }, "과목명 수정");
       const extra = [
         h("hr", { style: "border:0;border-top:1px solid var(--line);margin:14px 0" }),
-        renameBtn,
+        renameBtn, nameNote,
         s.duration ? h("p", { class: "muted" }, `과정 기간 ${s.duration}`) : null,
         s.relink_needed ? note("복원한 과목입니다. 학과나 방학 특강에 다시 넣기 전에는 홈페이지에 나오지 않습니다.") : null,
         h("button", { type: "button", class: "btn", style: "white-space:nowrap", onclick: (e) => busy(e.currentTarget, popMsg, () => openPrep(baseName(s.name))) }, `공통 준비물(${baseName(s.name)})`),
@@ -116,7 +122,7 @@ export async function render({ main, params = [] }) {
           state.tab = "deleted"; reload();
         }) }, "과목 삭제")) : null,
       ];
-      const editor = commonEditor(s, cat, steps.length === 4 ? steps : [], { msg: popMsg, reload: () => { pop.close(); reload(); }, extraLeft: extra, startEditing: false });
+      const editor = commonEditor(s, cat, steps.length === 4 ? steps : [], { msg: popMsg, reload: after, extraLeft: extra, startEditing: false });
       const st = stepState(steps.length);
       // [수정]: 보기 ↔ 고치기. 고치면 오른쪽 아래 창에서 [임시 저장]/[되돌리기]/[사이트 적용]
       const editBtn = h("button", { type: "button", class: "btn primary" }, "수정");
@@ -131,23 +137,21 @@ export async function render({ main, params = [] }) {
         popMsg, h("div", { class: "row" }, h("span", { class: "muted" }, deptsOf(s.id).join(", ") || "학과 없음"), pill(`공개 중 ${st.label}`, st.kind)),
         h("div", { class: "modal-main", style: "margin-top:10px" }, editor)), {
         beforeClose: () => !unsaved() || confirm("임시 저장하지 않은 바뀐 설정이 있습니다. 닫으면 사라집니다. 닫을까요?"),
-        onClose: () => untrack(editor.trackId),
+        onClose: () => { untrack(editor.trackId); for (const id of metaIds) untrack(id); },
         actions: [editBtn],
       });
-      // 제목 옆 [대면수업]: 체크하면 바로 저장·공개, 홈페이지 로드맵에서 과목 이름이 파란색
-      const offBox = h("input", { type: "checkbox", checked: !!s.is_offline, onchange: async () => {
-        const on = offBox.checked;
-        offBox.disabled = true;
-        try { await data.call("comsw_v4_set_offline", { p_subject: s.id, p_on: on }); s.is_offline = on; popMsg.replaceChildren();
-          // 학과 구성 목록의 그 과목 '대면' 표시만 맞춤(전체를 다시 그리면 저장 안 한 칸 수정이 사라짐)
-          for (const chip of main.querySelectorAll(".dept-name .subject-chip")) if (chip.textContent === s.name) {
-            chip.parentElement.querySelector(".pill.offline")?.remove();
-            if (on) chip.parentElement.append(pill("대면", "offline"));
-          } }
-        catch (e) { offBox.checked = !on; popMsg.replaceChildren(note(e.message || String(e))); }
-        finally { offBox.disabled = false; }
-      } });
-      pop.dlg.querySelector(".modal-head h3").append(h("label", { class: "instant", style: "display:inline-flex;align-items:center;gap:6px;margin-left:14px;font-weight:600;font-size:14px;cursor:pointer" }, offBox, "대면수업"));
+      // 제목 옆 [대면수업]: 홈페이지 로드맵에서 과목 이름이 파란색
+      const offBox = h("input", { type: "checkbox", checked: meta.offline, onchange: () => { meta.offline = offBox.checked; } });
+      track({ id: metaIds[0], title: `${s.name} 대면 수업`, baseline: { on: !!s.is_offline }, read: () => ({ on: meta.offline }),
+        write: (x) => { meta.offline = !!x.on; offBox.checked = meta.offline; },
+        apply: (x) => data.call("comsw_v4_set_offline", { p_subject: s.id, p_on: !!x.on }), onApplied: after });
+      track({ id: metaIds[1], title: `${s.name} 선수강`, baseline: { ids: prereqOf(s.id) }, read: () => ({ ids: meta.prereqs }),
+        write: (x) => { meta.prereqs = [...(x.ids ?? [])]; drawPre(); },
+        apply: (x) => data.call("comsw_v4_save_prereqs", { p_subject: s.id, p_prereqs: x.ids ?? [] }), onApplied: after });
+      track({ id: metaIds[2], title: `과목명(${s.name})`, baseline: { name: s.name }, read: () => ({ name: meta.name }),
+        write: (x) => { meta.name = x.name ?? s.name; drawName(); },
+        apply: (x) => data.call("comsw_v4_rename_subject", { p_id: s.id, p_name: String(x.name ?? "").trim() }), onApplied: after });
+      pop.dlg.querySelector(".modal-head h3").append(h("label", { style: "display:inline-flex;align-items:center;gap:6px;margin-left:14px;font-weight:600;font-size:14px;cursor:pointer" }, offBox, "대면수업"));
       // [진행 네비]: 이 과목을 홈페이지에 다 보이게 하는 단계를 화면 아래에 띄움(2026-12-08)
       pop.dlg.querySelector(".modal-head h3").append(h("button", { type: "button", class: "btn small", style: "margin-left:14px;font-size:12px", title: "이 과목을 홈페이지에 다 보이게 하는 단계를 화면 아래에 띄웁니다",
         onclick: () => { startFlow(s.id, s.name); toast("화면 아래 진행 네비에서 단계를 눌러 이어가세요", 4000); } }, "진행 네비"));
@@ -169,31 +173,38 @@ export async function render({ main, params = [] }) {
       pop.dlg.classList.add("modal-fit", "modal-prep");
     };
 
-    const renamePopup = (s, done) => {
+    const renamePopup = (name, done) => {
       const popMsg = h("div");
-      const input = h("input", { value: s.name, "aria-label": "과목 이름", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
-      const ok = h("button", { type: "button", class: "btn primary instant" }, "수정");
+      const input = h("input", { value: name, "aria-label": "과목 이름", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
+      const ok = h("button", { type: "button", class: "btn primary" }, "확인");
       const pop = modal("과목명 수정", h("section", { class: "box", style: "margin:0" }, popMsg,
         h("label", { class: "form-field" }, h("b", {}, "과목 이름"), input),
-        h("p", { class: "muted" }, "바꾸면 학과 커리큘럼·로드맵·강사 소개 등 사이트 전체에서 새 이름이 보입니다(바로 반영). 같은 종류(일반/방학 특강) 안에서 겹치는 이름은 쓸 수 없습니다."),
+        h("p", { class: "muted" }, "[확인]을 누르면 오른쪽 아래 창에 쌓이고, [사이트 적용]하면 학과 커리큘럼·로드맵·강사 소개 등 사이트 전체에서 새 이름이 보입니다. 같은 종류(일반/방학 특강) 안에서 겹치는 이름은 쓸 수 없습니다."),
         h("div", { class: "actions" }, ok)));
       pop.dlg.classList.add("modal-small");
-      ok.onclick = () => busy(ok, popMsg, async () => {
-        if (!input.value.trim()) throw new Error("과목 이름을 입력해주세요");
-        await data.call("comsw_v4_rename_subject", { p_id: s.id, p_name: input.value.trim() });
+      ok.onclick = () => {
+        if (!input.value.trim()) { popMsg.replaceChildren(fail("과목 이름을 입력해주세요")); return; }
         pop.close();
-        done();
-      });
+        done(input.value.trim());
+      };
       input.focus();
     };
 
-    // 학과 순서·공개: 알약을 끌어서 순서, 학과명 수정 옆 스위치로 공개/비공개 → 오른쪽 아래 창으로 반영
-    const deptBase = { order: cat.departments.map((d) => d.id), active: Object.fromEntries(cat.departments.map((d) => [d.id, d.is_active !== false])) };
+    // 학과 순서·공개·이름: 알약을 끌어서 순서, 학과명 수정 옆 스위치로 공개/비공개, [학과명 수정] → 오른쪽 아래 창으로 반영
+    const deptBase = { order: cat.departments.map((d) => d.id), active: Object.fromEntries(cat.departments.map((d) => [d.id, d.is_active !== false])),
+      names: Object.fromEntries(cat.departments.map((d) => [d.id, d.name])) };
     const deptMeta = JSON.parse(JSON.stringify(deptBase));
     track({
-      id: "departments", slot: "departments", title: "학과 순서·공개", baseline: deptBase,
-      read: () => deptMeta, write: (x) => { deptMeta.order = [...x.order]; deptMeta.active = { ...x.active }; draw(); },
-      apply: (x) => data.call("comsw_v4_save_departments", { p_items: x.order.map((id, i) => ({ id, sort_order: i, is_active: x.active[id] !== false })) }),
+      id: "departments", slot: "departments", title: "학과 순서·공개·이름", baseline: deptBase,
+      read: () => deptMeta, write: (x) => { deptMeta.order = [...x.order]; deptMeta.active = { ...x.active }; deptMeta.names = { ...deptBase.names, ...x.names }; draw(); },
+      apply: async (x) => {
+        if (!same([x.order, x.active], [deptBase.order, deptBase.active])) {
+          await data.call("comsw_v4_save_departments", { p_items: x.order.map((id, i) => ({ id, sort_order: i, is_active: x.active[id] !== false })) });
+        }
+        for (const [id, name] of Object.entries(x.names ?? {})) {
+          if (deptBase.names[id] != null && name !== deptBase.names[id]) await data.call("comsw_v4_save_department", { p_id: id, p_name: String(name).trim() });
+        }
+      },
       onApplied: reload,
     });
     let dragDept = null;
@@ -209,7 +220,7 @@ export async function render({ main, params = [] }) {
         if (!d) return;
         const b = h("button", {
           type: "button", draggable: "true", class: deptMeta.active[id] === false ? "off" : null, "aria-pressed": String(id === state.dept),
-          title: `${d.name}${deptMeta.active[id] === false ? " (비공개)" : ""} · 끌어서 순서 바꾸기`,
+          title: `${deptMeta.names[id] ?? d.name}${deptMeta.active[id] === false ? " (비공개)" : ""} · 끌어서 순서 바꾸기`,
           onclick: () => { if (!canSwitch()) return; state.dept = id; draw(); },
           ondragstart: (e) => { dragDept = id; b.classList.add("dragging"); e.dataTransfer?.setData("text/plain", id); },
           ondragend: () => { dragDept = null; b.classList.remove("dragging"); clear(); },
@@ -223,7 +234,7 @@ export async function render({ main, params = [] }) {
             dragDept = null;
             draw();
           },
-        }, d.name);
+        }, deptMeta.names[id] ?? d.name);
         lines[shown < topN ? 0 : 1].append(b);
         if (deptMeta.active[id] !== false) shown += 1;
       });
@@ -232,19 +243,21 @@ export async function render({ main, params = [] }) {
       return row;
     };
 
-    // 학과 추가·이름 수정 팝업(바로 반영)
+    // 학과 추가(바로 만듦, 홈페이지에는 비공개로)·이름 수정(오른쪽 아래 창으로) 팝업
     const deptPopup = (d) => {
       const popMsg = h("div");
-      const input = h("input", { value: d?.name ?? "", "aria-label": "학과 이름", placeholder: "예: 게임학과", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
-      const ok = h("button", { type: "button", class: "btn primary instant" }, d ? "수정" : "추가");
+      const input = h("input", { value: d ? deptMeta.names[d.id] ?? d.name : "", "aria-label": "학과 이름", placeholder: "예: 게임학과", style: "width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:5px" });
+      const ok = h("button", { type: "button", class: d ? "btn primary" : "btn primary instant make" }, d ? "확인" : "추가");
       const pop = modal(d ? "학과명 수정" : "학과 추가", h("section", { class: "box", style: "margin:0" }, popMsg,
         h("label", { class: "step", style: "display:block" }, h("b", {}, "학과 이름"), input),
-        h("p", { class: "muted" }, d ? "바꾸면 사이트 전체에서 새 이름이 보입니다(바로 반영)." : "추가하면 바로 반영되고, 학과 구성에서 과목을 넣을 수 있습니다."),
+        h("p", { class: "muted" }, d ? "[확인]을 누르면 오른쪽 아래 창에 쌓이고, [사이트 적용]하면 사이트 전체에서 새 이름이 보입니다." : "추가하면 바로 만들어집니다(홈페이지에는 비공개). 과목을 넣고 학과 이름 옆 공개 스위치를 켠 뒤 [사이트 적용]하면 홈페이지에 나옵니다."),
         h("div", { class: "actions" }, ok)));
       pop.dlg.classList.add("modal-small");
       ok.onclick = () => busy(ok, popMsg, async () => {
         if (!input.value.trim()) throw new Error("학과 이름을 입력해주세요");
-        state.dept = await data.call("comsw_v4_save_department", { p_id: d?.id ?? null, p_name: input.value.trim() });
+        if (d) { deptMeta.names[d.id] = input.value.trim(); pop.close(); draw(); return; }
+        if (!canSwitch()) return;
+        state.dept = await data.call("comsw_v4_save_department", { p_id: null, p_name: input.value.trim() });
         pop.close();
         reload();
       });
@@ -261,7 +274,7 @@ export async function render({ main, params = [] }) {
         view = [
           deptChips(),
           h("div", { style: "height:14px" }),
-          dept ? deptLayout(dept, ordered, subjects, { cat, msg, reload, stepPill, stepsOf, draftOf, openSubject: (id) => openSubject(subjects.find((x) => x.id === id), { deptId: dept.id }), rename: () => deptPopup(dept),
+          dept ? deptLayout({ ...dept, name: deptMeta.names[dept.id] ?? dept.name }, ordered, subjects, { cat, msg, reload, stepPill, stepsOf, draftOf, openSubject: (id) => openSubject(subjects.find((x) => x.id === id), { deptId: dept.id }), rename: () => deptPopup(dept),
             activeSwitch: toggleSwitch(deptMeta.active[dept.id] !== false, `${dept.name} 홈페이지 공개`, (next) => { deptMeta.active[dept.id] = next; draw(); }) })
             : box(null, fail("학과가 없습니다. [+ 학과 추가]로 만들어주세요.")),
         ];
@@ -294,7 +307,7 @@ export async function render({ main, params = [] }) {
         // 일반 과목 만들기(방학 특강 과목과 이름이 같아도 다른 과목). 만든 뒤 학과 구성에서 학과에 넣는다.
         const m = h("div");
         const input = h("input", { "aria-label": "새 일반 과목 이름", placeholder: "예: AI포토샵", style: "width:100%" });
-        const ok = h("button", { type: "button", class: "btn primary instant" }, "만들기");
+        const ok = h("button", { type: "button", class: "btn primary instant make" }, "만들기");
         ok.onclick = () => busy(ok, m, async () => {
           if (!input.value.trim()) throw new Error("과목 이름을 입력해주세요");
           const id = await data.call("comsw_v4_create_subject", { p_name: input.value.trim(), p_vacation: false });

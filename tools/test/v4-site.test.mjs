@@ -107,3 +107,22 @@ test("로드맵 꾸미기(20261207020000): 색 A·B·로고 저장·공개, 잘�
   await as(db, "authenticated", TEACHER);
   await assert.rejects(db.query(`select comsw_v4_save_site('roadmap', '{}'::jsonb)`), /권한/);
 });
+
+test("방학 특강 배경(20261210020000): 공개 중인 특강 배경, 없으면 공통 배경, http(s)만, 선생님은 못 함", async () => {
+  const { db } = await setup();
+  await as(db, null);
+  await db.query(`insert into menus(name, side, sort_order) values ('방학 특강', 'right', 1)`);
+  await db.query(`insert into site_settings(key, value) values ('vacation_background_url', 'https://a/common.jpg')`);
+  await as(db, "authenticated", HEAD);
+  await db.query(`select comsw_publish()`);
+  const { rows: [{ v }] } = await db.query(`select comsw_v4_save_vacation(null, '2026 겨울', '{}'::uuid[], true) v`);
+  const bgOf = async () => sheet(await latest(db), "메인 페이지").find((x) => x[8] === "2026 겨울")[9];
+  assert.equal(await bgOf(), "https://a/common.jpg", "없으면 공통 배경");
+  await db.query(`select comsw_v4_set_vacation_background($1, 'https://a/winter.jpg')`, [v]);
+  assert.equal(await bgOf(), "https://a/winter.jpg");
+  await assert.rejects(db.query(`select comsw_v4_set_vacation_background($1, 'javascript:x')`, [v]), /http\(s\)/);
+  await db.query(`select comsw_v4_set_vacation_background($1, '')`, [v]);
+  assert.equal(await bgOf(), "https://a/common.jpg", "지우면 공통 배경으로");
+  await as(db, "authenticated", TEACHER);
+  await assert.rejects(db.query(`select comsw_v4_set_vacation_background($1, 'https://a/x.jpg')`, [v]), /권한/);
+});

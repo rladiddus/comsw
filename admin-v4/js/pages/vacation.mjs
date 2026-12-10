@@ -6,7 +6,7 @@ import { startFlow } from "../flow.mjs";
 import { h, head, box, tabs, pill, fill, empty, note, busy, publishBanner, toggleSwitch, modal } from "../ui.mjs";
 import { commonEditor } from "./common-editor.mjs";
 import { subjectPicker } from "../subject-picker.mjs";
-import { track, canSwitch, untrack, unsaved } from "../changes.mjs";
+import { track, canSwitch, untrack, unsaved, check } from "../changes.mjs";
 
 let pick = null;
 let open = null; // 오른쪽에 연 과목
@@ -45,7 +45,7 @@ export async function render({ main, params = [] }) {
       const ekey = v.id;
       // 특강 설정: 바꾸면 떠 있는 창. 화면을 다시 그려도 지금 편집 상태(edits)를 쓴다.
       if (!edits.has(ekey)) {
-        const base = { name: v?.name ?? "", subjects: cat.vacLinks.filter((l) => l.set_id === v?.id).map((l) => l.subject_id).sort(), show: v ? v.id === shown : false };
+        const base = { name: v?.name ?? "", subjects: cat.vacLinks.filter((l) => l.set_id === v?.id).map((l) => l.subject_id).sort(), show: v ? v.id === shown : false, bg: v?.background_url ?? "" };
         const st = JSON.parse(JSON.stringify(base));
         edits.set(ekey, st);
         track({
@@ -53,7 +53,11 @@ export async function render({ main, params = [] }) {
           read: () => ({ ...st, subjects: [...st.subjects].sort() }), write: (x) => { Object.assign(st, JSON.parse(JSON.stringify(x))); draw(); },
           apply: async (x) => {
             if (!x.name.trim()) throw new Error("특강 이름을 입력해주세요");
-            pick = await data.call("comsw_v4_save_vacation", { p_id: v?.id ?? null, p_name: x.name.trim(), p_subjects: x.subjects, p_show: x.show });
+            const { bg, ...rest } = x;
+            const { bg: bg0, ...rest0 } = base;
+            // 배경만 바꿨으면 구성은 다시 저장하지 않는다
+            if (JSON.stringify(rest) !== JSON.stringify(rest0)) pick = await data.call("comsw_v4_save_vacation", { p_id: v?.id ?? null, p_name: x.name.trim(), p_subjects: x.subjects, p_show: x.show });
+            if (bg !== bg0) await data.call("comsw_v4_set_vacation_background", { p_id: v.id, p_url: bg });
             if (!v && typeof pick === "string" && pick) startFlow(pick, x.name.trim(), "vacation"); // 새 특강 → 하단 진행 네비
           },
           onApplied: () => { edits.clear(); render({ main }); },
@@ -70,7 +74,10 @@ export async function render({ main, params = [] }) {
             toggleSwitch(st.show, "홈페이지 방학 특강 페이지에 이 특강 공개", (next) => { st.show = next; draw(); }),
             // [과목 추가]: 학과 구성의 과목 추가와 같은 팝업, 방학 특강 과목만(체크하면 넣고 풀면 뺌, 2026-11-27)
             h("button", { type: "button", class: "btn", onclick: () => subjectPicker(`${v.name} 과목 고르기`, cat, vacSubjects, st.subjects,
-              (ids) => { st.subjects = ids; draw(); }) }, "과목 추가"))));
+              (ids) => { st.subjects = ids; draw(); }) }, "과목 추가"),
+            // [배경이미지]: 홈페이지 방학 특강 페이지 배경(2026-12-10). 바꾸면 오른쪽 아래 창으로
+            h("button", { type: "button", class: "btn", onclick: () => bgPopup(v) }, "배경이미지",
+              st.bg !== (v.background_url ?? "") ? [" ", pill("적용 전", "neutral")] : null))));
       // 왼쪽: 이 특강 과목(넣기·빼기)
       const count = (sid) => new Set(rows.filter((r) => r.set_id === v?.id && r.subject_id === sid).map((r) => r.instructor_id)).size;
       const linked = (sid) => cat.vacLinks.some((l) => l.set_id === v?.id && l.subject_id === sid);
@@ -109,6 +116,30 @@ export async function render({ main, params = [] }) {
         render({ main });
       });
       input.focus();
+    };
+    // 배경 이미지 팝업: 지금 배경을 보여 주고, 파일 고르기·끌어다 놓기로 바꾸거나 지운다. 바꾸면 오른쪽 아래 창에 쌓인다.
+    const bgPopup = (v) => {
+      const st = edits.get(v.id);
+      const common = settings.find((s) => s.key === "vacation_background_url")?.value ?? "";
+      const popMsg = h("div");
+      const view = h("div");
+      const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", "aria-label": "배경 이미지 파일 고르기" });
+      const changed = () => { show(); draw(); check(); };
+      const show = () => view.replaceChildren(
+        st.bg ? h("img", { class: "vac-bg-view", src: st.bg, alt: `${st.name} 배경 이미지` })
+          : common ? h("div", {}, note("이 특강 배경이 없어 공통 배경이 보입니다."), h("img", { class: "vac-bg-view", src: common, alt: "공통 배경 이미지" }))
+          : empty("배경 이미지가 없습니다"),
+        st.bg ? h("button", { type: "button", class: "btn danger small", onclick: () => { st.bg = ""; changed(); } }, "배경 지우기") : null);
+      file.onchange = () => busy(file, popMsg, async () => {
+        if (!file.files[0]) return;
+        st.bg = (await data.upload(file.files[0], "image")).url;
+        file.value = "";
+        changed();
+      });
+      modal(`${st.name} 배경이미지`, h("section", { class: "box", style: "margin:0" }, popMsg, view,
+        h("label", { class: "drop-zone big" }, h("b", {}, "이미지를 여기로 끌어다 놓거나, 눌러서 파일을 고르세요"),
+          h("span", { class: "muted" }, "PNG·JPG·WEBP · 바꾸면 오른쪽 아래 창에서 [사이트 적용]"), file)));
+      show();
     };
     let editor = null;
     let pane = null; // 같은 과목이면 다시 그려도 같은 편집기(고치던 내용 유지)

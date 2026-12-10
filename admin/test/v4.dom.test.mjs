@@ -826,6 +826,34 @@ test("방학 특강: 탭에 '(홈페이지)' 없음, [이름 수정]은 팝업 �
   assert.deepEqual(calls.find(([n]) => n === "comsw_v4_save_vacation")[1], { p_id: null, p_name: "2027 여름", p_subjects: [], p_show: false });
 });
 
+test("방학 특강 [배경이미지]: 팝업에서 파일 고르기·끌어다 놓기 → 오른쪽 아래 창, 배경만 바꾸면 배경 함수만", async () => {
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  const fake = db();
+  const calls = [];
+  fake.rpc = async (name, args) => { calls.push([name, args]); return { data: name === "comsw_v4_unpublished" ? false : "v1", error: null }; };
+  const main = await open("vacation", undefined, fake);
+  [...main.querySelectorAll("button")].find((b) => b.textContent.startsWith("2026 겨울")).click();
+  await flush();
+  [...main.querySelectorAll("button")].find((b) => b.textContent === "배경이미지").click();
+  const dlg = [...document.querySelectorAll("dialog.modal")].at(-1);
+  assert.match(dlg.textContent, /배경이미지/);
+  assert.match(dlg.textContent, /끌어다 놓거나/);
+  const { configureServices } = await import("../../admin/js/services.mjs");
+  const ups = [];
+  configureServices({ upload: async (f, kind) => { ups.push(kind); return { id: "b1", url: "https://img/bg.webp" }; } });
+  const file = dlg.querySelector("input[type=file]");
+  Object.defineProperty(file, "files", { value: [new dom.window.File(["x"], "bg.png", { type: "image/png" })], configurable: true });
+  file.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  await flush();
+  assert.deepEqual(ups, ["image"]);
+  assert.equal(dlg.querySelector("img.vac-bg-view").getAttribute("src"), "https://img/bg.webp");
+  assert.match(document.querySelector(".change-bar").textContent, /적용 전 1곳/);
+  assert.match(main.textContent, /배경이미지 적용 전/);
+  await changes.applyTracked("vacation:v1"); await flush();
+  assert.deepEqual(calls.filter(([n]) => n.startsWith("comsw_v4_s")), [["comsw_v4_set_vacation_background", { p_id: "v1", p_url: "https://img/bg.webp" }]]);
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+});
+
 test("목록 거르기: 강사(이름 검색·학과·홈페이지 노출), 준비물(기준·적용 과목 검색·학과·공통 준비물)", async () => {
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   const fake = db();

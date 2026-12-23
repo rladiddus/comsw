@@ -4673,15 +4673,34 @@
       return instructors;
     }
 
-    async function getInstructorCurriculumFromSupabase(deptName, instructorName, subjectName) {
-      const rows = await fetchSupabaseRowsForSheet(deptName, getSupabaseSourceId('instructorCurriculum'));
-      const weeks = [];
-      const targetInst = curriculumMatchKey(instructorName);
-      const targetSubj = curriculumMatchKey(subjectName);
+    // 강사 커리큘럼은 제출한 학과 탭에만 저장된다. 보고 있는 학과에 없는 과목은 같은 강사·과목의 다른 학과 것을 쓴다
+    // (홈페이지 학과 순서로 처음 찾은 학과 하나, 2026-12-23). 방학 특강 탭은 학과가 아니라 섞이지 않는다.
+    async function getInstructorRecords(deptName, instructorName, subjectKeys) {
+      const who = curriculumMatchKey(instructorName);
+      const read = async function(dept) {
+        const rows = await fetchSupabaseRowsForSheet(dept, getSupabaseSourceId('instructorCurriculum'));
+        return buildInstructorCurriculumRecords(rows).filter(function(r) { return curriculumMatchKey(r.instructor) === who; });
+      };
+      const pickSubject = function(records, key) {
+        return records.filter(function(r) { return curriculumMatchKey(r.subjectName) === key; });
+      };
+      const own = await read(deptName);
+      let others = [];
+      if (subjectKeys.some(function(key) { return !pickSubject(own, key).length; })) {
+        others = await Promise.all(departmentsData.filter(function(d) { return d.name !== deptName; })
+          .map(function(d) { return read(d.name).catch(function() { return []; }); }));
+      }
+      return subjectKeys.reduce(function(out, key) {
+        const found = [own].concat(others).map(function(records) { return pickSubject(records, key); })
+          .find(function(records) { return records.length; });
+        return out.concat(found || []);
+      }, []);
+    }
 
-      buildInstructorCurriculumRecords(rows).forEach(function(record) {
-        if (curriculumMatchKey(record.instructor) !== targetInst ||
-            curriculumMatchKey(record.subjectName) !== targetSubj) return;
+    async function getInstructorCurriculumFromSupabase(deptName, instructorName, subjectName) {
+      const weeks = [];
+
+      (await getInstructorRecords(deptName, instructorName, [curriculumMatchKey(subjectName)])).forEach(function(record) {
         weeks.push({
           title: record.title,
           content: record.content,
@@ -4694,7 +4713,6 @@
     }
 
     async function getAllInstructorCurriculumFromSupabase(deptName, instructorName) {
-      const rows = await fetchSupabaseRowsForSheet(deptName, getSupabaseSourceId('instructorCurriculum'));
       const items = [];
       const targetInst = curriculumMatchKey(instructorName);
       // 크게 보기(이전·다음)도 담당 과목만: 과목 버튼에 없는(담당에서 뺀) 과목은 넘겨도 나오지 않게 (2026-11-24)
@@ -4704,8 +4722,7 @@
         inst.subjects.forEach(function(s) { mine[curriculumMatchKey(s)] = true; });
       });
 
-      buildInstructorCurriculumRecords(rows).forEach(function(record) {
-        if (curriculumMatchKey(record.instructor) !== targetInst || !mine[curriculumMatchKey(record.subjectName)]) return;
+      (await getInstructorRecords(deptName, instructorName, Object.keys(mine))).forEach(function(record) {
         items.push({
           subjectName: record.subjectName,
           week: {

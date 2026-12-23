@@ -1976,8 +1976,8 @@ test("학생 사이트 강사 단계 크게 보기: 담당 과목의 단계만 �
   const { readFileSync } = await import("node:fs");
   for (const file of ["Curriculum_full.html", "Curriculum_full_tablet.html"]) {
     const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-    const fn = src.match(/async function getAllInstructorCurriculumFromSupabase[\s\S]*?return \{ items: items \};\s*\}/)[0];
-    const run = new Function("fetchSupabaseRowsForSheet", "getSupabaseSourceId", "curriculumMatchKey", "buildInstructorCurriculumRecords", "getInstructorListFromSupabase", `${fn}; return getAllInstructorCurriculumFromSupabase("건축학과", "김강사");`);
+    const fn = src.match(/async function getInstructorRecords[\s\S]*?return \{ items: items \};\s*\}/)[0];
+    const run = new Function("fetchSupabaseRowsForSheet", "getSupabaseSourceId", "curriculumMatchKey", "buildInstructorCurriculumRecords", "getInstructorListFromSupabase", `const departmentsData = []; ${fn}; return getAllInstructorCurriculumFromSupabase("건축학과", "김강사");`);
     const rec = (instructor, subjectName) => ({ instructor, subjectName, title: "1단계" });
     const out = await run(async () => [], () => "", (x) => x.replace(/\s+/g, ""), () => [rec("김강사", "캐드 1"), rec("김강사", "뺀 과목"), rec("이강사", "캐드1")],
       async () => [{ name: "김강사", subjects: ["캐드1"] }, { name: "이강사", subjects: ["뺀 과목"] }]);

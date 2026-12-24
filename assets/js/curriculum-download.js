@@ -77,6 +77,42 @@
     });
   }
 
+  // 강사 커리큘럼 이미지를 과목 공통 커리큘럼(로드맵 과목 화면)과 같은 틀로: 왼쪽에 과목명 + 선 + 강사 이름, 오른쪽에 단계
+  // (틀 모양은 assets/js/subject-popup.js의 .sp-slide와 맞춘다)
+  function frameInstructor(doc, copy, q) {
+    function d(css, text) {
+      var el = doc.createElement('div');
+      el.style.cssText = css;
+      if (text != null) el.textContent = text;
+      return el;
+    }
+    var big = 'font-weight:900;font-size:64px;line-height:1.15;color:#111;position:relative;z-index:2;white-space:nowrap;max-width:310px;overflow:hidden;';
+    var cap = 'font-weight:900;font-size:28px;letter-spacing:.5px;color:#111;';
+    var steps = d('position:relative;');
+    while (copy.firstChild) steps.appendChild(copy.firstChild);
+    var head = d('display:flex;justify-content:space-between;padding-bottom:16px;margin-bottom:100px;');
+    head.appendChild(d(cap, q.dept));
+    head.appendChild(d(cap, 'CURRICULUM'));
+    var left = d('position:relative;padding-left:24px;display:flex;flex-direction:column;align-items:flex-start;');
+    var title = d(big, q.subject);
+    left.appendChild(d('width:110px;height:110px;background:#ff512f;border-radius:50%;position:absolute;left:0;top:0;z-index:1;'));
+    left.appendChild(title);
+    left.appendChild(d(big, '커리큘럼'));
+    left.appendChild(d('position:relative;z-index:2;margin-top:44px;padding-top:18px;border-top:3px solid #ff512f;width:260px;'
+      + 'font-weight:800;font-size:28px;color:#111;', q.instructor + ' 강사'));
+    var body = d('display:grid;grid-template-columns:340px 1fr;gap:80px;align-items:start;');
+    body.appendChild(left);
+    body.appendChild(steps);
+    copy.appendChild(head);
+    copy.appendChild(body);
+    copy.appendChild(d('padding-top:24px;margin-top:20px;font-size:20px;font-weight:300;color:#777;letter-spacing:.5px;', 'SBS ACADEMY AIX SUWON'));
+    doc.body.appendChild(copy);
+    copy.style.cssText = 'position:absolute;left:0;top:0;opacity:1;transform:none;width:1920px;height:1080px;max-width:none;max-height:none;'
+      + 'margin:0;border:0;border-radius:0;box-shadow:none;overflow:hidden;box-sizing:border-box;padding:60px 100px;background:#f6f6f6;'
+      + 'display:grid;grid-template-rows:auto 1fr auto;text-align:left;';
+    for (var size = 64; title.scrollWidth > 310 && size > 20;) title.style.fontSize = (size -= 2) + 'px'; // 긴 과목명은 글자를 줄인다
+  }
+
   function setupFor(ctx) {
     var F = window.ComswFooter;
     if (ctx.kind === 'roadmap') {
@@ -105,9 +141,9 @@
     return {
       kind: ctx.kind === 'dept' ? 'roadmapPopup' : ctx.kind, // roadmapPopup: 하단 메뉴가 복사본에서 표 스크롤을 풀어 준다
       target: el,
-      scale: ctx.kind === 'subject' ? 1.5 : 2,
+      scale: ctx.kind === 'dept' ? 2 : 1.5,
       windowWidth: 1920, windowHeight: 1080,
-      background: ctx.kind === 'subject' ? '#f6f6f6' : '#ffffff',
+      background: ctx.kind === 'dept' ? '#ffffff' : '#f6f6f6',
       onclone: function(doc) {
         var style = doc.createElement('style');
         style.textContent = '*{transition:none!important;animation:none!important}'
@@ -116,7 +152,8 @@
         var copy = doc.querySelector('[data-comsw-capture]');
         if (copy && ctx.kind === 'subject') doc.body.appendChild(copy); // 화면 크기에 맞춰 줄여 둔 틀에서 꺼내 원래 크기(1920×1080)로
         // 가운데 정렬(translate)이 남으면 그림이 상자 안에서 밀려 그려진다 → 왼쪽 위에 붙인다
-        if (copy && ctx.kind !== 'dept') copy.style.cssText += ';position:absolute;left:0;top:0;opacity:1;transform:none;';
+        if (copy && ctx.kind === 'instructor') frameInstructor(doc, copy, ctx.query);
+        else if (copy && ctx.kind !== 'dept') copy.style.cssText += ';position:absolute;left:0;top:0;opacity:1;transform:none;';
         fitImages(doc);
       },
       cleanup: function() { el.removeAttribute('data-comsw-capture'); }

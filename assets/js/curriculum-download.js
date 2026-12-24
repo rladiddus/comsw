@@ -160,12 +160,181 @@
     };
   }
 
+  // 휴대폰이면 세로형 이미지(태블릿·PC는 가로형)
+  var isPhone = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches)
+    && Math.min(window.screen.width, window.screen.height) < 600;
+
+  // 화면에 떠 있는 커리큘럼에서 과목·강사·단계(그림·제목·설명)를 읽는다 → 세로형 이미지·단계별 이미지의 재료
+  function extract(ctx) {
+    function all(sel, root) { return [].slice.call((root || document).querySelectorAll(sel)); }
+    function srcOf(img) { return img && img.style.display !== 'none' ? (img.currentSrc || img.src || '') : ''; }
+    var out = { subject: ctx.name, steps: [], pre: [] };
+    if (ctx.kind === 'instructor') {
+      out.head = ctx.query.dept;
+      out.instructor = ctx.query.instructor;
+      all('#instructor-curriculum-box-content .week-card-mini').forEach(function(card) {
+        var label = T(($('.week-label', card) || {}).textContent);
+        if (label) out.steps.push({ title: label, text: ($('.week-content', card) || {}).textContent || '', img: srcOf($('.img-box-mini img', card)), cover: true });
+      });
+    } else {
+      var slide = $('#sp-popup .sp-slide.active');
+      out.head = T(($('.sp-head span', slide) || {}).textContent);
+      out.pre = all('.sp-pre-item', slide).map(function(n) { return T(n.textContent); });
+      all('.sp-card', slide).forEach(function(card) {
+        var img = $('.sp-img img', card), style = img && img.getAttribute('style') || '';
+        out.steps.push({ title: T(($('.sp-label', card) || {}).textContent), text: ($('.sp-text', card) || {}).textContent || '',
+          img: srcOf(img), crop: /object-fit:\s*fill/.test(style) ? style : '' });
+      });
+    }
+    out.steps = out.steps.slice(0, 4);
+    return out;
+  }
+
+  // 이미지용 틀을 화면 밖에 만들어 찍는다. kind: 'pm' 세로 메인, 'ps' 세로 단계별, 'ls' 가로 단계별
+  function shoot(data, kind, at) {
+    var waits = [];
+    function d(css, text, parent) {
+      var el = document.createElement('div');
+      el.style.cssText = css;
+      if (text != null) el.textContent = text;
+      if (parent) parent.appendChild(el);
+      return el;
+    }
+    // 그림: w×h 상자에 맞춘다(강사 = 꽉 채움, 공통 = 전체 보이게·자른 영역). h가 없으면 가로 w에 원래 비율. fit이면 상자 없이 w×h 안에.
+    function picture(step, w, h, parent, fit) {
+      var box = d('position:relative;overflow:hidden;width:' + w + 'px;' + (h && !fit ? 'height:' + h + 'px;' : '')
+        + (fit ? '' : 'background:#eaeaea;') + 'border-radius:0 30px 0 30px;display:flex;align-items:center;justify-content:center;'
+        + 'font-size:22px;color:#aaa;', null, parent);
+      if (!step.img) { box.textContent = '참고 이미지 없음'; if (!h || fit) box.style.height = '300px'; return box; }
+      var img = document.createElement('img');
+      img.alt = '';
+      if (step.crop && h && !fit) img.style.cssText = step.crop;
+      waits.push(new Promise(function(resolve) {
+        img.onload = function() {
+          var nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+          if (!h) { img.style.cssText = 'display:block;width:' + w + 'px;height:' + (nh * w / nw) + 'px;'; }
+          else if (fit) {
+            var f = Math.min(w / nw, h / nh);
+            box.style.width = nw * f + 'px';
+            img.style.cssText = 'display:block;width:' + nw * f + 'px;height:' + nh * f + 'px;';
+          } else if (!step.crop) {
+            var r = (step.cover ? Math.max : Math.min)(w / nw, h / nh);
+            img.style.cssText = 'position:absolute;max-width:none;width:' + nw * r + 'px;height:' + nh * r + 'px;left:' + (w - nw * r) / 2 + 'px;top:' + (h - nh * r) / 2 + 'px;';
+          }
+          resolve();
+        };
+        img.onerror = function() { img.remove(); box.textContent = '참고 이미지 없음'; if (!h || fit) box.style.height = '300px'; resolve(); };
+      }));
+      img.src = step.img;
+      box.appendChild(img);
+      return box;
+    }
+    function shrink(el, max) { for (var size = parseFloat(el.style.fontSize); el.scrollWidth > max && size > 20;) el.style.fontSize = (size -= 2) + 'px'; }
+
+    var wide = kind === 'ls', step = data.steps[at];
+    var cap = 'font-weight:900;font-size:28px;letter-spacing:.5px;color:#111;';
+    var host = d('position:absolute;left:-30000px;top:0;box-sizing:border-box;background:#f6f6f6;color:#111;text-align:left;line-height:1.3;'
+      + 'font-family:"Pretendard Variable",Pretendard,"Malgun Gothic",sans-serif;word-break:keep-all;'
+      + (wide ? 'width:1920px;height:1080px;padding:60px 100px;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;' : 'width:1080px;padding:60px;'));
+    host.setAttribute('data-comsw-capture', '1');
+    document.body.appendChild(host);
+    var head = d('display:flex;justify-content:space-between;' + (wide ? 'padding-bottom:16px;margin-bottom:100px;' : ''), null, host);
+    d(cap + 'text-transform:uppercase;', data.head, head);
+    d(cap, wide ? 'CURRICULUM' : data.instructor ? data.instructor + ' 강사님' : '', head);
+    var foot = 'font-size:20px;font-weight:300;color:#777;letter-spacing:.5px;';
+
+    if (wide) {
+      var big = 'font-weight:900;font-size:64px;line-height:1.15;position:relative;z-index:2;white-space:nowrap;max-width:310px;overflow:hidden;';
+      var body = d('display:grid;grid-template-columns:340px 1fr;gap:80px;align-items:start;', null, host);
+      var left = d('position:relative;padding-left:24px;display:flex;flex-direction:column;align-items:flex-start;', null, body);
+      d('width:110px;height:110px;background:#ff512f;border-radius:50%;position:absolute;left:0;top:0;z-index:1;', null, left);
+      var name = d(big, data.subject, left);
+      d(big, '커리큘럼', left);
+      if (data.instructor || data.pre.length) {
+        var under = d('position:relative;z-index:2;margin-top:44px;padding-top:18px;border-top:3px solid #ff512f;width:260px;', null, left);
+        d('font-weight:800;font-size:28px;', data.instructor ? data.instructor + ' 강사' : '선수강 과목', under);
+        data.pre.forEach(function(n) { d('font-weight:500;font-size:22px;line-height:1.5;margin-top:4px;', n, under); });
+      }
+      var right = d('display:flex;gap:60px;align-items:flex-start;', null, body);
+      picture(step, 700, 700, right, true).style.flex = 'none';
+      var words = d('flex:1;min-width:0;', null, right);
+      d('font-weight:900;font-size:52px;', step.title, words);
+      d('height:3px;background:#ff512f;margin:18px 0 24px;', null, words);
+      d('font-size:30px;font-weight:500;line-height:1.6;color:#333;white-space:pre-line;', step.text, words);
+      d('padding-top:24px;margin-top:20px;' + foot, 'SBS ACADEMY AIX SUWON', host);
+      shrink(name, 310);
+    } else {
+      var titleRow = d('position:relative;margin-top:50px;padding:18px 0 18px 24px;', null, host);
+      d('width:110px;height:110px;background:#ff512f;border-radius:50%;position:absolute;left:0;top:0;', null, titleRow);
+      var title = d('position:relative;font-weight:900;font-size:64px;line-height:74px;white-space:nowrap;overflow:hidden;', data.subject + ' 커리큘럼', titleRow);
+      if (data.pre.length) d('margin:14px 0 0 24px;font-size:24px;font-weight:500;color:#555;', '선수강 과목 · ' + data.pre.join(', '), host);
+      if (kind === 'pm') {
+        var grid = d('margin-top:50px;display:grid;grid-template-columns:460px 460px;gap:50px 40px;', null, host);
+        data.steps.forEach(function(st) {
+          var card = d('', null, grid);
+          picture(st, 460, 669, card);
+          d('margin-top:20px;font-size:30px;font-weight:800;', st.title, card);
+          d('height:3px;background:#ff512f;margin:10px 0 14px;', null, card);
+          d('font-size:24px;font-weight:500;line-height:1.6;color:#555;white-space:pre-line;', st.text, card);
+        });
+      } else {
+        picture(step, 960, 0, d('margin-top:50px;', null, host));
+        d('margin-top:60px;font-weight:900;font-size:56px;', data.subject + ' ' + step.title, host);
+        d('height:4px;background:#ff512f;margin:24px 0 30px;', null, host);
+        d('font-size:34px;line-height:1.5;white-space:pre-line;', step.text, host);
+      }
+      d('margin-top:60px;' + foot, 'SBS ACADEMY AIX SUWON', host);
+      shrink(title, 936);
+    }
+    var loaded = Promise.race([Promise.all(waits), new Promise(function(r) { setTimeout(r, 6000); })]);
+    return loaded.then(function() {
+      return blobOf({
+        kind: 'frame', target: host, scale: 1.5, windowWidth: 1920, windowHeight: 1080, background: '#f6f6f6',
+        onclone: function(doc) { // 복사본에서는 화면 안(왼쪽 위)으로
+          var copy = doc.querySelector('[data-comsw-capture]');
+          if (copy) { copy.style.left = '0'; copy.style.zIndex = '2147483647'; }
+        },
+        cleanup: function() { host.remove(); }
+      });
+    }, function(err) { host.remove(); throw err; });
+  }
+
+  // 받을 이미지들: 메인 1장 + (강사·공통 커리큘럼이면) 단계별
+  function plan(ctx) {
+    var rich = ctx.kind === 'instructor' || ctx.kind === 'subject';
+    var data = rich ? extract(ctx) : null;
+    var base = fileNameOf(ctx).replace(/\.png$/, '');
+    return {
+      main: { name: base + '.png', make: function() { return rich && isPhone ? shoot(data, 'pm') : blobOf(setupFor(ctx)); } },
+      steps: !rich ? [] : data.steps.map(function(st, i) {
+        return { name: base + '-' + (i + 1) + '단계.png', make: function() { return shoot(data, isPhone ? 'ps' : 'ls', i); } };
+      })
+    };
+  }
+
+  // 차례로 만든다(한꺼번에 만들면 휴대폰에서 메모리가 모자랄 수 있다). each(파일, 번호)
+  function makeAll(items, each) {
+    return items.reduce(function(chain, item, i) {
+      return chain.then(function() { return item.make(); }).then(function(blob) { return each({ name: item.name, blob: blob }, i); });
+    }, Promise.resolve());
+  }
+
+  function checkbox(card, count) {
+    var label = h('label', 'dl-check');
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    label.appendChild(box);
+    label.appendChild(document.createTextNode(' 단계별 이미지도 받기(' + count + '장)'));
+    card.appendChild(label);
+    return box;
+  }
+
   function fileNameOf(ctx) {
     return (ctx.fileName + '-커리큘럼').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-') + '.png';
   }
 
-  function toBlob(ctx) {
-    return window.ComswFooter.capture(setupFor(ctx)).then(function(canvas) {
+  function blobOf(setup) {
+    return window.ComswFooter.capture(setup).then(function(canvas) {
       return new Promise(function(resolve, reject) {
         canvas.toBlob(function(blob) { blob ? resolve(blob) : reject(new Error('image export failed')); }, 'image/png');
       });
@@ -215,6 +384,8 @@
       + 'font:inherit;font-size:20px;font-weight:600;cursor:pointer}'
       + '#comsw-dl .dl-btn:disabled{opacity:.6;cursor:default}'
       + '#comsw-dl .dl-btn.sub{background:#fff;color:#111;box-shadow:inset 0 0 0 1px #ccc;margin-left:8px;min-width:0}'
+      + '#comsw-dl .dl-check{display:block;margin:0 0 16px;font-size:17px;font-weight:600;cursor:pointer}'
+      + '#comsw-dl .dl-check input{width:18px;height:18px;vertical-align:-3px;accent-color:#ff512f}'
       + '#comsw-dl .dl-status{min-height:20px;margin:14px 0 0;font-size:14px;color:#c0392b}'
       + '#comsw-dl .dl-close{position:absolute;right:16px;top:14px;width:34px;height:34px;border:0;border-radius:50%;background:#2a2a2a;color:#fff;'
       + 'font-size:18px;line-height:1;cursor:pointer}'
@@ -264,6 +435,8 @@
     card.appendChild(h('h2', 'dl-title', titleOf(ctx)));
     card.appendChild(qrBox);
     card.appendChild(h('p', 'dl-hint', '휴대폰 카메라로 QR을 찍으면 휴대폰에 저장할 수 있습니다.'));
+    var todo = plan(ctx);
+    var more = todo.steps.length ? checkbox(card, todo.steps.length) : null;
     card.appendChild(button);
     card.appendChild(status);
 
@@ -282,7 +455,14 @@
       button.disabled = true;
       button.textContent = '이미지 만드는 중…';
       status.textContent = '';
-      toBlob(ctx).then(function(blob) { saveBlob(blob, fileNameOf(ctx)); })
+      var items = [todo.main].concat(more && more.checked ? todo.steps : []);
+      makeAll(items, function(file, i) {
+        saveBlob(file.blob, file.name);
+        if (i + 1 < items.length) {
+          button.textContent = '이미지 만드는 중… ' + (i + 2) + '/' + items.length;
+          return new Promise(function(r) { setTimeout(r, 400); }); // 연달아 저장하면 브라우저가 막는다
+        }
+      })
         .catch(function(err) {
           if (window.console) console.error('[curriculum-download]', err);
           status.textContent = '이미지를 만들지 못했습니다. 잠시 후 다시 눌러주세요.';
@@ -333,31 +513,58 @@
     }, 100);
 
     function show(ctx) {
-      toBlob(ctx).then(function(blob) {
-        var url = URL.createObjectURL(blob);
-        var img = h('img', 'dl-image');
-        img.alt = titleOf(ctx);
-        img.src = url;
-        var name = fileNameOf(ctx);
+      var todo = plan(ctx);
+      var files = [], stepFiles = [];
+      todo.main.make().then(function(blob) {
+        files.push({ name: todo.main.name, blob: blob });
+        var picture = function(file, parent) {
+          var img = h('img', 'dl-image');
+          img.alt = file.name.replace(/\.png$/, '');
+          img.src = URL.createObjectURL(file.blob);
+          parent.appendChild(img);
+        };
+        var hint = h('p', 'dl-hint', '버튼이 안 되면 이미지를 길게 눌러 저장하세요.');
+        hint.style.margin = '16px 0 0';
         var save = h('button', 'dl-btn', '이미지 저장');
         save.type = 'button';
         save.addEventListener('click', function() {
+          var list = files.concat(more && more.checked ? stepFiles : []);
           var shared = null;
-          try { shared = new File([blob], name, { type: 'image/png' }); } catch (e) {}
-          if (shared && navigator.canShare && navigator.canShare({ files: [shared] })) {
-            navigator.share({ files: [shared] }).catch(function() {});
+          try { shared = list.map(function(f) { return new File([f.blob], f.name, { type: 'image/png' }); }); } catch (e) {}
+          if (shared && navigator.canShare && navigator.canShare({ files: shared })) {
+            navigator.share({ files: shared }).catch(function() {});
           } else {
-            saveBlob(blob, name);
+            list.forEach(function(f, i) { setTimeout(function() { saveBlob(f.blob, f.name); }, i * 400); });
           }
         });
         var back = h('button', 'dl-btn sub', '닫기');
         back.type = 'button';
         back.addEventListener('click', close);
         message.textContent = titleOf(ctx);
-        card.appendChild(img);
+        picture(files[0], card);
+        var stepsBox = h('div');
+        card.appendChild(stepsBox);
+        var more = todo.steps.length ? checkbox(card, todo.steps.length) : null;
+        var started = false;
+        if (more) more.addEventListener('change', function() {
+          stepsBox.style.display = more.checked ? '' : 'none';
+          if (!more.checked || started) return;
+          started = true; // 체크했을 때 한 번만 만든다
+          save.disabled = true;
+          var note = function(n) { save.textContent = '단계별 이미지 준비 중 ' + n + '/' + todo.steps.length; };
+          note(1);
+          makeAll(todo.steps, function(file, i) {
+            stepFiles.push(file);
+            picture(file, stepsBox);
+            if (i + 1 < todo.steps.length) note(i + 2);
+          }).catch(function(err) {
+            if (window.console) console.error('[curriculum-download]', err);
+            hint.textContent = '단계별 이미지를 다 만들지 못했습니다. 만들어진 것만 저장됩니다.';
+          }).then(function() { save.disabled = false; save.textContent = '이미지 저장'; });
+        });
         card.appendChild(save);
         card.appendChild(back);
-        card.appendChild(h('p', 'dl-hint', '버튼이 안 되면 이미지를 길게 눌러 저장하세요.')).style.margin = '16px 0 0';
+        card.appendChild(hint);
       }).catch(function(err) {
         if (window.console) console.error('[curriculum-download]', err);
         leave('이미지를 만들지 못했습니다.');
@@ -378,7 +585,7 @@
     });
   }
 
-  window.ComswDownload = { open: open, context: context, linkFor: linkFor, titleOf: titleOf, fileNameOf: fileNameOf };
+  window.ComswDownload = { open: open, extract: extract, context: context, linkFor: linkFor, titleOf: titleOf, fileNameOf: fileNameOf };
   injectCSS();
   syncButton();
   setInterval(syncButton, 500);

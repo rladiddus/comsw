@@ -92,3 +92,28 @@ test("하단 메뉴(PC·태블릿): 버튼은 커리큘럼 받기 팝업을 열�
     assert.ok(!code.includes("createCurriculumFullExport"), f);
   }
 });
+
+test("단계별 이미지 재료: 화면의 단계(그림·제목·설명)를 읽고 4단계까지만, 팝업에 '단계별 이미지도 받기'", () => {
+  const step = (n) => `<div class="week-card-mini"><div class="img-box-mini" data-dept="AI학과" data-instructor="박현민" data-subject="AI베이직" data-week="${n}단계"><img src="https://x.test/${n}.png"></div><div class="week-label">${n}단계</div><div class="week-content">내용${n}</div></div>`;
+  let { w, D } = page("https://x.test/Curriculum_full.html?view=instructors", BOX([1, 2, 3, 4, 5].map(step).join("") + `<div class="week-card-mini"></div>`));
+  let data = D.extract(D.context());
+  assert.deepEqual([data.subject, data.instructor, data.head, data.steps.length], ["AI베이직", "박현민", "AI학과", 4]);
+  assert.deepEqual({ ...data.steps[1] }, { title: "2단계", text: "내용2", img: "https://x.test/2.png", cover: true });
+  w.ComswFooter = {};
+  D.open();
+  assert.match(w.document.querySelector("#comsw-dl .dl-check").textContent, /단계별 이미지도 받기\(4장\)/);
+
+  const slide = `<div id="dept-rows"><div class="dept-row"></div></div><div id="sp-popup" class="visible"><div class="sp-slide active"><div class="sp-head"><span>VISUAL EDITING</span><span>CURRICULUM</span></div>`
+    + `<span class="sp-title">AI일러스트</span><span class="sp-pre-item">AI베이직</span>`
+    + `<div class="sp-card"><div class="sp-img"><img src="https://x.test/a.png" style="position:absolute;object-fit:fill;width:200%"></div><div class="sp-label">1단계</div><div class="sp-text">설명</div></div></div></div>`;
+  ({ w, D } = page("https://x.test/roadmap.html", slide));
+  data = D.extract(D.context());
+  assert.deepEqual([data.head, [...data.pre], data.steps[0].title, data.steps[0].text], ["VISUAL EDITING", ["AI베이직"], "1단계", "설명"]);
+  assert.match(data.steps[0].crop, /object-fit:fill/);
+
+  // 로드맵 전체·학과 표는 단계별이 없다
+  ({ w, D } = page("https://x.test/roadmap.html", `<div id="dept-rows"><div class="dept-row"></div></div>`));
+  w.ComswFooter = {};
+  D.open();
+  assert.equal(w.document.querySelector("#comsw-dl .dl-check"), null);
+});

@@ -4693,7 +4693,7 @@
       return subjectKeys.reduce(function(out, key) {
         const found = [own].concat(others).map(function(records) { return pickSubject(records, key); })
           .find(function(records) { return records.length; });
-        return out.concat(found || []);
+        return out.concat((found || []).slice(0, 4)); // 강사 커리큘럼은 4단계까지만(넘게 들어간 옛 자료도, 2026-12-24)
       }, []);
     }
 
@@ -5673,7 +5673,7 @@
       }, { passive: true });
     })();  </script>
 <script src="./assets/js/curriculum-image-viewer.js?v=4"></script>
-<script src="./assets/js/footer-menu-tablet.js?v=download-7"></script>
+<script src="./assets/js/footer-menu-tablet.js?v=download-8"></script>
 </body>
 </html>
 

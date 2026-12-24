@@ -86,10 +86,9 @@
           + '.instructor-curriculum-pager,.curriculum-popup-close{display:none!important}';
         doc.head.appendChild(style);
         var copy = doc.querySelector('[data-comsw-capture]');
-        if (copy && ctx.kind === 'subject') { // 화면 크기에 맞춰 줄여 둔 틀에서 꺼내 원래 크기(1920×1080)로
-          doc.body.appendChild(copy);
-          copy.style.cssText += ';position:absolute;left:0;top:0;opacity:1;transform:none;';
-        }
+        if (copy && ctx.kind === 'subject') doc.body.appendChild(copy); // 화면 크기에 맞춰 줄여 둔 틀에서 꺼내 원래 크기(1920×1080)로
+        // 가운데 정렬(translate)이 남으면 그림이 상자 안에서 밀려 그려진다 → 왼쪽 위에 붙인다
+        if (copy && ctx.kind !== 'dept') copy.style.cssText += ';position:absolute;left:0;top:0;opacity:1;transform:none;';
       },
       cleanup: function() { el.removeAttribute('data-comsw-capture'); }
     };

@@ -273,15 +273,15 @@
         data.steps.forEach(function(st) {
           var card = d('', null, grid);
           picture(st, 460, st.crop ? 669 : 0, card); // 그림 원래 비율대로(위아래 빈 띠 없이). 자른 영역이 정해진 그림만 홈페이지와 같은 상자
-          d('margin-top:20px;font-size:30px;font-weight:800;', st.title, card);
+          d('margin-top:24px;font-size:48px;font-weight:800;', st.title, card);
           d('height:3px;background:#ff512f;margin:10px 0 14px;', null, card);
-          d('font-size:24px;font-weight:500;line-height:1.6;color:#555;white-space:pre-line;', st.text, card);
+          d('font-size:48px;font-weight:500;line-height:1.4;color:#555;white-space:pre-line;', st.text, card);
         });
       } else {
         picture(step, 960, 0, d('margin-top:50px;', null, host));
         d('margin-top:60px;font-weight:900;font-size:56px;', data.subject + ' ' + step.title, host);
         d('height:4px;background:#ff512f;margin:24px 0 30px;', null, host);
-        d('font-size:34px;line-height:1.5;white-space:pre-line;', step.text, host);
+        d('font-size:48px;line-height:1.5;white-space:pre-line;', step.text, host);
       }
       d('margin-top:60px;' + foot, 'SBS ACADEMY AIX SUWON', host);
       shrink(title, 936);

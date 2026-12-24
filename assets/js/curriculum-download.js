@@ -386,6 +386,12 @@
       + '#comsw-dl .dl-btn.sub{background:#fff;color:#111;box-shadow:inset 0 0 0 1px #ccc;margin-left:8px;min-width:0}'
       + '#comsw-dl .dl-check{display:block;margin:0 0 16px;font-size:17px;font-weight:600;cursor:pointer}'
       + '#comsw-dl .dl-check input{width:18px;height:18px;vertical-align:-3px;accent-color:#ff512f}'
+      // 휴대폰 저장 화면: 페이지가 넓은 화면 기준이라 글자·버튼이 작게 보인다 → 2.5배(2026-12-24)
+      + '#comsw-dl.full .dl-check{font-size:42px;margin:10px 0 36px}'
+      + '#comsw-dl.full .dl-check input{width:46px;height:46px;vertical-align:-8px;margin-right:10px}'
+      + '#comsw-dl.full .dl-btn{font-size:50px;padding:30px 70px;min-width:0}'
+      + '#comsw-dl.full .dl-btn.sub{margin-left:20px}'
+      + '#comsw-dl.full .dl-hint{font-size:30px}'
       + '#comsw-dl .dl-status{min-height:20px;margin:14px 0 0;font-size:14px;color:#c0392b}'
       + '#comsw-dl .dl-close{position:absolute;right:16px;top:14px;width:34px;height:34px;border:0;border-radius:50%;background:#2a2a2a;color:#fff;'
       + 'font-size:18px;line-height:1;cursor:pointer}'

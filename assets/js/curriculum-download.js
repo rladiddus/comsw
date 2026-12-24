@@ -8,7 +8,7 @@
  *   - 로드맵 첫 화면                          → 로드맵 전체 한 장
  *   - 그 밖(커리큘럼이 없는 화면)              → 버튼 비활성화
  * 팝업: '(과목·학과) 커리큘럼' 제목 + QR + [이미지 다운로드].
- * QR에는 같은 화면을 여는 주소(…&save=1)를 담는다. 휴대폰이 그 주소를 열면 같은 이미지를 직접 만들어 저장 화면을 보여 준다
+ * QR에는 같은 화면을 여는 주소(…&save=1)를 담는다. 휴대폰이 그 주소를 열면 같은 이미지를 직접 만들어 보여 준다(길게 눌러 저장)
  * (서버에 올리는 것 없음). 이미지는 화면 크기와 상관없이 1920×1080 기준으로 그린다 → PC·휴대폰 결과가 같다.
  */
 (function() {
@@ -63,17 +63,36 @@
     return location.origin + location.pathname.replace(/_tablet(\.html)$/i, '$1') + '?' + q.toString();
   }
 
+  // html2canvas는 object-fit:contain을 몰라 그림을 상자에 꽉 채워 찌그러뜨린다(로고 등) → 복사본에서 비율에 맞는 크기로 바꾼다
+  function fitImages(doc) {
+    var natural = {};
+    [].forEach.call(document.images, function(i) { if (i.naturalWidth) natural[i.src] = [i.naturalWidth, i.naturalHeight]; });
+    [].forEach.call(doc.images, function(img) {
+      var n = img.naturalWidth ? [img.naturalWidth, img.naturalHeight] : natural[img.src];
+      var bw = img.clientWidth, bh = img.clientHeight;
+      if (!n || !bw || !bh || doc.defaultView.getComputedStyle(img).objectFit !== 'contain') return;
+      var r = Math.min(bw / n[0], bh / n[1]), w = n[0] * r, hh = n[1] * r;
+      img.style.cssText += ';width:' + w + 'px!important;height:' + hh + 'px!important;max-width:none;max-height:none;flex:none;'
+        + 'margin:' + (bh - hh) / 2 + 'px ' + (bw - w) / 2 + 'px!important;';
+    });
+  }
+
   function setupFor(ctx) {
     var F = window.ComswFooter;
     if (ctx.kind === 'roadmap') {
-      var page = F.pageSetup();
-      page.scale = Math.max(page.scale, Math.min(5, 1920 / page.width)); // 좁은 화면(휴대폰)에서도 가로 1920쯤으로
-      page.onclone = function(doc) { // 하단 메뉴는 이미지에서 뺀다
-        var hide = doc.createElement('style');
-        hide.textContent = '#comsw-footer-menu,#comsw-footer-popup{display:none!important}';
-        doc.head.appendChild(hide);
+      // 화면 크기와 상관없이 원래 크기(가로 1920)로 그린다 → PC·휴대폰 결과가 같다
+      var tall = F.pageSetup().naturalHeight;
+      return {
+        kind: 'roadmap', target: $('#canvas'), width: 1920, height: tall, naturalHeight: tall,
+        scale: 1.5, windowWidth: 1920, windowHeight: tall, background: '#ffffff',
+        onclone: function(doc) {
+          var style = doc.createElement('style');
+          style.textContent = '#comsw-footer-menu,#comsw-footer-popup{display:none!important}' // 하단 메뉴는 이미지에서 뺀다
+            + '#canvas{transform:none!important;height:' + tall + 'px!important}';
+          doc.head.appendChild(style);
+          fitImages(doc);
+        }
       };
-      return page;
     }
     var el = ctx.kind === 'instructor' ? $('#instructor-curriculum-box-content')
       : ctx.kind === 'subject' ? $('#sp-popup .sp-slide.active')
@@ -94,6 +113,7 @@
         if (copy && ctx.kind === 'subject') doc.body.appendChild(copy); // 화면 크기에 맞춰 줄여 둔 틀에서 꺼내 원래 크기(1920×1080)로
         // 가운데 정렬(translate)이 남으면 그림이 상자 안에서 밀려 그려진다 → 왼쪽 위에 붙인다
         if (copy && ctx.kind !== 'dept') copy.style.cssText += ';position:absolute;left:0;top:0;opacity:1;transform:none;';
+        fitImages(doc);
       },
       cleanup: function() { el.removeAttribute('data-comsw-capture'); }
     };
@@ -153,7 +173,6 @@
       + '#comsw-dl .dl-btn{display:inline-block;min-width:200px;padding:12px 28px;border:0;border-radius:999px;background:#ff512f;color:#fff;'
       + 'font:inherit;font-size:20px;font-weight:600;cursor:pointer}'
       + '#comsw-dl .dl-btn:disabled{opacity:.6;cursor:default}'
-      + '#comsw-dl .dl-btn.sub{background:#fff;color:#111;box-shadow:inset 0 0 0 1px #ccc;margin-left:8px;min-width:0}'
       + '#comsw-dl .dl-status{min-height:20px;margin:14px 0 0;font-size:14px;color:#c0392b}'
       + '#comsw-dl .dl-close{position:absolute;right:16px;top:14px;width:34px;height:34px;border:0;border-radius:50%;background:#2a2a2a;color:#fff;'
       + 'font-size:18px;line-height:1;cursor:pointer}'
@@ -267,30 +286,13 @@
 
     function show(ctx) {
       toBlob(ctx).then(function(blob) {
-        var name = fileNameOf(ctx);
         var url = URL.createObjectURL(blob);
         var img = h('img', 'dl-image');
         img.alt = titleOf(ctx);
         img.src = url;
-        var save = h('button', 'dl-btn', '이미지 저장');
-        save.type = 'button';
-        save.addEventListener('click', function() {
-          var shared = null;
-          try { shared = new File([blob], name, { type: 'image/png' }); } catch (e) {}
-          if (shared && navigator.canShare && navigator.canShare({ files: [shared] })) {
-            navigator.share({ files: [shared] }).catch(function() {});
-          } else {
-            saveBlob(blob, name);
-          }
-        });
-        var back = h('button', 'dl-btn sub', '닫기');
-        back.type = 'button';
-        back.addEventListener('click', close);
         message.textContent = titleOf(ctx);
         card.appendChild(img);
-        card.appendChild(save);
-        card.appendChild(back);
-        card.appendChild(h('p', 'dl-hint', '버튼이 안 되면 이미지를 길게 눌러 저장하세요.')).style.margin = '16px 0 0';
+        card.appendChild(h('p', 'dl-hint', '이미지를 길게 눌러 저장하세요.')).style.margin = '0';
       }).catch(function(err) {
         if (window.console) console.error('[curriculum-download]', err);
         leave('이미지를 만들지 못했습니다.');

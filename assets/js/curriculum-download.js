@@ -272,7 +272,7 @@
         var grid = d('margin-top:50px;display:grid;grid-template-columns:460px 460px;gap:50px 40px;', null, host);
         data.steps.forEach(function(st) {
           var card = d('', null, grid);
-          picture(st, 460, 669, card);
+          picture(st, 460, st.crop ? 669 : 0, card); // 그림 원래 비율대로(위아래 빈 띠 없이). 자른 영역이 정해진 그림만 홈페이지와 같은 상자
           d('margin-top:20px;font-size:30px;font-weight:800;', st.title, card);
           d('height:3px;background:#ff512f;margin:10px 0 14px;', null, card);
           d('font-size:24px;font-weight:500;line-height:1.6;color:#555;white-space:pre-line;', st.text, card);

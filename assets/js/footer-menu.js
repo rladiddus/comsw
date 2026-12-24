@@ -436,46 +436,6 @@
     return 'default';
   }
 
-  function createCurriculumFullExport() {
-    const slides = Array.prototype.slice.call(document.querySelectorAll('#scale-container .slide-page'));
-    if (slides.length <= 1) return null;
-
-    const root = document.createElement('div');
-    root.id = 'comsw-curriculum-full-export';
-    root.style.position = 'absolute';
-    root.style.left = '0';
-    root.style.top = '0';
-    root.style.width = '1920px';
-    root.style.background = '#f6f6f6';
-    root.style.zIndex = '2147483000';
-    root.style.pointerEvents = 'none';
-
-    slides.forEach(function(slide) {
-      const clone = slide.cloneNode(true);
-      clone.classList.add('active');
-      clone.style.position = 'relative';
-      clone.style.left = '0';
-      clone.style.top = '0';
-      clone.style.width = '1920px';
-      clone.style.height = '1080px';
-      clone.style.opacity = '1';
-      clone.style.pointerEvents = 'auto';
-      clone.style.transform = 'none';
-      clone.style.display = 'grid';
-      clone.style.margin = '0';
-      root.appendChild(clone);
-    });
-
-    document.body.appendChild(root);
-    return {
-      target: root,
-      width: 1920,
-      height: slides.length * 1080,
-      scale: 1,
-      cleanup: function() { root.remove(); }
-    };
-  }
-
   function getScrollExpandedSize() {
     const doc = document.documentElement;
     const body = document.body;
@@ -566,11 +526,6 @@
   }
 
   function getCaptureSetup() {
-    if (getPageKind() === 'curriculumFull') {
-      const exportSetup = createCurriculumFullExport();
-      if (exportSetup) return exportSetup;
-    }
-
     const popupInfo = getActivePopup();
     if (popupInfo) {
       const restore = preparePopupForCapture(popupInfo);
@@ -769,69 +724,13 @@
     });
   }
 
-  function getCaptureFileName() {
-    const raw = (currentPage || document.title || 'comsw-page') // 페이지마다 다른 이름(탭 제목은 모든 페이지가 같음, 2026-11-27)
-      .replace(/[\\/:*?"<>|]+/g, '-')
-      .replace(/\s+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '');
-    const now = new Date();
-    const stamp = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, '0'),
-      String(now.getDate()).padStart(2, '0'),
-      String(now.getHours()).padStart(2, '0'),
-      String(now.getMinutes()).padStart(2, '0')
-    ].join('');
-    return (raw || 'comsw-page') + '-' + stamp + '.png';
-  }
-
-  function saveCanvas(canvas) {
-    return new Promise(function(resolve, reject) {
-      if (!canvas.toBlob) {
-        try {
-          const link = document.createElement('a');
-          link.download = getCaptureFileName();
-          link.href = canvas.toDataURL('image/png');
-          link.click();
-          resolve();
-        } catch (err) {
-          reject(err);
-        }
-        return;
-      }
-
-      canvas.toBlob(function(blob) {
-        if (!blob) {
-          reject(new Error('image export failed'));
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.download = getCaptureFileName();
-        link.href = url;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
-        resolve();
-      }, 'image/png');
-    });
-  }
-
-  async function downloadFullPage(button) {
-    if (!button || button.classList.contains('is-busy')) return;
-    const originalTitle = button.getAttribute('title') || '이미지로 다운로드';
-    button.classList.add('is-busy');
-    button.setAttribute('title', '이미지 생성 중...');
-    button.setAttribute('aria-busy', 'true');
-
-    let setup = null;
+  // 커리큘럼 받기 팝업(curriculum-download.js)이 쓴다. setup → canvas.
+  // setup: { kind, target, width?, height?, scale, windowWidth?, windowHeight?, background?, onclone?, cleanup? }
+  async function captureCanvas(setup) {
     let imageRestore = null;
     let hoverRestore = null;
     try {
       const html2canvas = await loadHtml2Canvas();
-      setup = getCaptureSetup();
       await waitForPageAssets(setup.target);
       // 본문(curriculumOnepage 페이지) 캡처일 때만 호버 클리어 — popup 캡처 시 popup의 visible 유지
       if (setup.kind === 'curriculumOnepage') {
@@ -842,14 +741,8 @@
       imageRestore = applyImageMapToRoot(setup.target, imageMap, true);
       await waitForPageAssets(setup.target);
 
-      const isPopupCapture = setup.kind === 'curriculumOnepagePopup'
-        || setup.kind === 'curriculumOnepageLightbox'
-        || setup.kind === 'roadmapPopup';
-      const windowW = isPopupCapture ? window.innerWidth : setup.width;
-      const windowH = isPopupCapture ? window.innerHeight : setup.height;
-
-      const canvas = await html2canvas(setup.target, {
-        backgroundColor: window.getComputedStyle(document.body).backgroundColor || '#ffffff',
+      return await html2canvas(setup.target, {
+        backgroundColor: setup.background || window.getComputedStyle(document.body).backgroundColor || '#ffffff',
         useCORS: true,
         allowTaint: false,
         logging: false,
@@ -858,29 +751,22 @@
         y: 0,
         width: setup.width,
         height: setup.height,
-        windowWidth: windowW,
-        windowHeight: windowH,
+        windowWidth: setup.windowWidth || setup.width,
+        windowHeight: setup.windowHeight || setup.height,
         scrollX: 0,
         scrollY: 0,
         onclone: function(clonedDoc) {
           applyCaptureCloneStyles(clonedDoc, imageMap, setup);
+          if (typeof setup.onclone === 'function') setup.onclone(clonedDoc);
         },
         ignoreElements: function(el) {
           return el && el.getAttribute && el.getAttribute('data-html2canvas-ignore') === 'true';
         }
       });
-
-      await saveCanvas(canvas);
-    } catch (err) {
-      if (window.console) console.error('[footer-menu capture]', err);
-      alert('이미지 다운로드에 실패했습니다. 외부 이미지 권한(CORS)이나 영상 요소 때문에 캡처가 제한됐을 수 있습니다.');
     } finally {
       restoreImageMapChanges(imageRestore);
       restoreOnepageHoverState(hoverRestore);
-      if (setup && typeof setup.cleanup === 'function') setup.cleanup();
-      button.classList.remove('is-busy');
-      button.setAttribute('title', originalTitle);
-      button.removeAttribute('aria-busy');
+      if (typeof setup.cleanup === 'function') setup.cleanup();
     }
   }
 
@@ -888,12 +774,12 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'comsw-menu-item comsw-download-item';
-    button.setAttribute('title', '현재 페이지 전체를 이미지로 다운로드');
-    button.setAttribute('aria-label', '현재 페이지 전체를 이미지로 다운로드');
+    button.setAttribute('title', '커리큘럼 이미지 받기');
+    button.setAttribute('aria-label', '커리큘럼 이미지 받기');
     button.setAttribute('data-html2canvas-ignore', 'true');
     button.innerHTML = DOWNLOAD_ICON_SVG + '<span class="comsw-download-label">이미지 다운로드</span>';
     button.addEventListener('click', function() {
-      downloadFullPage(button);
+      if (window.ComswDownload) window.ComswDownload.open();
     });
     return button;
   }
@@ -931,7 +817,7 @@
     const row = rows.find(function(r) { return key(S.getRawValues(r)[4]) === key(menuName); });
     return !!row && !S.truthyCell(S.getRawValues(row)[5]);
   }
-  window.ComswFooter = { isPageOff: isPageOff };
+  window.ComswFooter = { isPageOff: isPageOff, capture: captureCanvas, pageSetup: getCaptureSetup };
 
   function showIfPageOff() {
     if (!currentMenuName || !window.ComswSupabase || !window.COMSW_SUPABASE_CONFIG) return;
@@ -959,6 +845,9 @@
 
   function start() {
     injectCSS();
+    const download = document.createElement('script'); // 커리큘럼 받기 팝업·QR(2026-12-24)
+    download.src = './assets/js/curriculum-download.js?v=1';
+    document.head.appendChild(download);
     showIfPageOff();
     const container = injectContainer();
     renderMenus(container, []);

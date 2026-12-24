@@ -1,0 +1,315 @@
+/*
+ * 커리큘럼 이미지 받기(2026-12-24). 하단 메뉴(footer-menu.js / footer-menu-tablet.js)가 불러온다.
+ *
+ * 하단 메뉴의 다운로드 버튼을 누르면 '지금 보고 있는 커리큘럼'만 이미지로 받는 팝업을 띄운다.
+ *   - 강사님 커리큘럼에서 강사의 과목을 연 상태 → 그 과목 단계 상자
+ *   - 로드맵에서 학과를 누른 상태             → 그 학과 커리큘럼 표 전체(스크롤 아래까지 한 장)
+ *   - 로드맵에서 과목을 누른 상태             → 그 과목 공통 커리큘럼 한 화면
+ *   - 로드맵 첫 화면                          → 로드맵 전체 한 장
+ *   - 그 밖(커리큘럼이 없는 화면)              → 버튼 비활성화
+ * 팝업: '(과목·학과) 커리큘럼' 제목 + QR + [이미지 다운로드].
+ * QR에는 같은 화면을 여는 주소(…&save=1)를 담는다. 휴대폰이 그 주소를 열면 같은 이미지를 직접 만들어 저장 화면을 보여 준다
+ * (서버에 올리는 것 없음). 이미지는 화면 크기와 상관없이 1920×1080 기준으로 그린다 → PC·휴대폰 결과가 같다.
+ */
+(function() {
+  'use strict';
+  if (window.ComswDownload) return;
+
+  var QR_URL = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+  var file = (location.pathname || '').replace(/\/+$/, '').split('/').pop() || '';
+  var isRoadmap = /^roadmap/i.test(file);
+  var isFull = /^Curriculum_full/i.test(file);
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function T(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  function key(v) { return T(v).replace(/\s+/g, ''); }
+
+  // 지금 받을 수 있는 커리큘럼. 없으면 null(버튼 비활성화).
+  function context() {
+    if (isFull) {
+      var card = $('#instructor-curriculum-lightbox.visible .img-box-mini[data-subject]');
+      if (!card || !card.dataset.subject) return null;
+      return {
+        kind: 'instructor', name: card.dataset.subject,
+        fileName: card.dataset.instructor + '-' + card.dataset.subject,
+        query: { view: 'instructors', dept: card.dataset.dept, instructor: card.dataset.instructor, subject: card.dataset.subject }
+      };
+    }
+    if (isRoadmap) {
+      var dept = document.body.dataset.dlDept || '';
+      if ($('#sp-popup.visible')) {
+        var title = T(($('#sp-popup .sp-slide.active .sp-title') || {}).textContent);
+        return title ? { kind: 'subject', name: title, fileName: title, query: { dept: dept, subject: title } } : null;
+      }
+      if ($('#curriculum-popup.visible')) {
+        if (!$('#curriculum-popup .roadmap-curriculum-table')) return null;
+        var name = dept || T($('#curriculum-popup-title').textContent).replace(/\s*CURRICULUM$/i, '');
+        return { kind: 'dept', name: name, fileName: name, query: { dept: name } };
+      }
+      var loading = $('#loading-overlay');
+      if (!$('#dept-rows .dept-row') || (loading && /\b(active|lock)\b/.test(loading.className))) return null;
+      return { kind: 'roadmap', name: '로드맵', fileName: '로드맵', query: {} };
+    }
+    return null;
+  }
+
+  function titleOf(ctx) { return ctx.kind === 'roadmap' ? '커리큘럼 로드맵' : ctx.name + ' 커리큘럼'; }
+
+  // 휴대폰이 열 주소: 같은 화면 + save=1. 태블릿 페이지에서도 PC 페이지 주소를 쓴다(주소로 화면을 여는 기능이 PC 페이지에 있음).
+  function linkFor(ctx) {
+    var q = new URLSearchParams();
+    Object.keys(ctx.query).forEach(function(k) { if (ctx.query[k]) q.set(k, ctx.query[k]); });
+    q.set('save', '1');
+    return location.origin + location.pathname.replace(/_tablet(\.html)$/i, '$1') + '?' + q.toString();
+  }
+
+  function setupFor(ctx) {
+    var F = window.ComswFooter;
+    if (ctx.kind === 'roadmap') {
+      var page = F.pageSetup();
+      page.scale = Math.max(page.scale, Math.min(5, 1920 / page.width)); // 좁은 화면(휴대폰)에서도 가로 1920쯤으로
+      return page;
+    }
+    var el = ctx.kind === 'instructor' ? $('#instructor-curriculum-box-content')
+      : ctx.kind === 'subject' ? $('#sp-popup .sp-slide.active')
+      : $('#curriculum-popup .curriculum-popup-panel');
+    el.setAttribute('data-comsw-capture', '1');
+    return {
+      kind: ctx.kind === 'dept' ? 'roadmapPopup' : ctx.kind, // roadmapPopup: 하단 메뉴가 복사본에서 표 스크롤을 풀어 준다
+      target: el,
+      scale: ctx.kind === 'subject' ? 1.5 : 2,
+      windowWidth: 1920, windowHeight: 1080,
+      background: ctx.kind === 'subject' ? '#f6f6f6' : '#ffffff',
+      onclone: function(doc) {
+        var style = doc.createElement('style');
+        style.textContent = '*{transition:none!important;animation:none!important}'
+          + '.instructor-curriculum-pager,.curriculum-popup-close{display:none!important}';
+        doc.head.appendChild(style);
+        var copy = doc.querySelector('[data-comsw-capture]');
+        if (copy && ctx.kind === 'subject') { // 화면 크기에 맞춰 줄여 둔 틀에서 꺼내 원래 크기(1920×1080)로
+          doc.body.appendChild(copy);
+          copy.style.cssText += ';position:absolute;left:0;top:0;opacity:1;transform:none;';
+        }
+      },
+      cleanup: function() { el.removeAttribute('data-comsw-capture'); }
+    };
+  }
+
+  function fileNameOf(ctx) {
+    return (ctx.fileName + '-커리큘럼').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-') + '.png';
+  }
+
+  function toBlob(ctx) {
+    return window.ComswFooter.capture(setupFor(ctx)).then(function(canvas) {
+      return new Promise(function(resolve, reject) {
+        canvas.toBlob(function(blob) { blob ? resolve(blob) : reject(new Error('image export failed')); }, 'image/png');
+      });
+    });
+  }
+
+  function saveBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.download = name;
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  var scripts = {};
+  function loadScript(src) {
+    if (!scripts[src]) scripts[src] = new Promise(function(resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = function() { delete scripts[src]; reject(new Error('script load failed')); };
+      document.head.appendChild(s);
+    });
+    return scripts[src];
+  }
+
+  function injectCSS() {
+    if (document.getElementById('comsw-dl-css')) return;
+    var style = document.createElement('style');
+    style.id = 'comsw-dl-css';
+    style.textContent = ''
+      + '#comsw-footer-menu .comsw-download-item:disabled{opacity:.35;cursor:default;transform:none;box-shadow:none;background:#fff}'
+      + '#comsw-dl{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;'
+      + 'background:rgba(0,0,0,.45);font-family:"Pretendard Variable",Pretendard,"Malgun Gothic",sans-serif;color:#111}'
+      + '#comsw-dl.full{background:#f6f6f6;align-items:flex-start;overflow:auto}'
+      + '#comsw-dl .dl-card{position:relative;width:340px;max-width:100%;padding:40px 32px 32px;box-sizing:border-box;background:#fff;border-radius:32px;'
+      + 'text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.3)}'
+      + '#comsw-dl.full .dl-card{width:100%;max-width:900px;margin:0 auto;border-radius:20px;padding:28px 16px 24px;box-shadow:none}'
+      + '#comsw-dl .dl-title{font-size:24px;font-weight:700;line-height:1.35;word-break:keep-all;margin:0 0 24px}'
+      + '#comsw-dl .dl-qr{width:160px;height:160px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#999}'
+      + '#comsw-dl .dl-qr img{width:100%;height:100%;image-rendering:pixelated}'
+      + '#comsw-dl .dl-hint{font-size:14px;line-height:1.5;color:#777;margin:0 0 22px;word-break:keep-all}'
+      + '#comsw-dl .dl-btn{display:inline-block;min-width:200px;padding:12px 28px;border:0;border-radius:999px;background:#ff512f;color:#fff;'
+      + 'font:inherit;font-size:20px;font-weight:600;cursor:pointer}'
+      + '#comsw-dl .dl-btn:disabled{opacity:.6;cursor:default}'
+      + '#comsw-dl .dl-btn.sub{background:#fff;color:#111;box-shadow:inset 0 0 0 1px #ccc;margin-left:8px;min-width:0}'
+      + '#comsw-dl .dl-status{min-height:20px;margin:14px 0 0;font-size:14px;color:#c0392b}'
+      + '#comsw-dl .dl-close{position:absolute;right:16px;top:14px;width:34px;height:34px;border:0;border-radius:50%;background:#2a2a2a;color:#fff;'
+      + 'font-size:18px;line-height:1;cursor:pointer}'
+      + '#comsw-dl .dl-image{display:block;max-width:100%;margin:0 auto 18px;border:1px solid #ddd;border-radius:8px}';
+    document.head.appendChild(style);
+  }
+
+  function h(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function close() {
+    var old = document.getElementById('comsw-dl');
+    if (old) old.remove();
+  }
+
+  function shell(full) {
+    close();
+    injectCSS();
+    var wrap = h('div', full ? 'full' : '');
+    wrap.id = 'comsw-dl';
+    wrap.setAttribute('data-html2canvas-ignore', 'true');
+    var card = h('div', 'dl-card');
+    wrap.appendChild(card);
+    if (!full) wrap.addEventListener('click', function(e) { if (e.target === wrap) close(); });
+    document.body.appendChild(wrap);
+    return card;
+  }
+
+  // PC·태블릿: 다운로드 버튼 → 팝업(QR + [이미지 다운로드])
+  function open() {
+    var ctx = context();
+    if (!ctx) return;
+    var card = shell(false);
+    var x = h('button', 'dl-close', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', '닫기');
+    x.addEventListener('click', close);
+    var qrBox = h('div', 'dl-qr', 'QR 만드는 중…');
+    var button = h('button', 'dl-btn', '이미지 다운로드');
+    button.type = 'button';
+    var status = h('p', 'dl-status');
+    card.appendChild(x);
+    card.appendChild(h('h2', 'dl-title', titleOf(ctx)));
+    card.appendChild(qrBox);
+    card.appendChild(h('p', 'dl-hint', '휴대폰 카메라로 QR을 찍으면 휴대폰에 저장할 수 있습니다.'));
+    card.appendChild(button);
+    card.appendChild(status);
+
+    loadScript(QR_URL).then(function() {
+      var qr = window.qrcode(0, 'M');
+      qr.addData(linkFor(ctx));
+      qr.make();
+      var img = document.createElement('img');
+      img.alt = titleOf(ctx) + ' QR코드';
+      img.src = qr.createDataURL(8, 0);
+      qrBox.textContent = '';
+      qrBox.appendChild(img);
+    }).catch(function() { qrBox.textContent = 'QR을 만들지 못했습니다'; });
+
+    button.addEventListener('click', function() {
+      button.disabled = true;
+      button.textContent = '이미지 만드는 중…';
+      status.textContent = '';
+      toBlob(ctx).then(function(blob) { saveBlob(blob, fileNameOf(ctx)); })
+        .catch(function(err) {
+          if (window.console) console.error('[curriculum-download]', err);
+          status.textContent = '이미지를 만들지 못했습니다. 잠시 후 다시 눌러주세요.';
+        })
+        .then(function() { button.disabled = false; button.textContent = '이미지 다운로드'; });
+    });
+  }
+
+  // 휴대폰: QR 주소(…&save=1)로 들어오면 그 화면이 열리기를 기다렸다가 이미지를 만들어 저장 화면을 보여 준다
+  function autoSave() {
+    var q = new URLSearchParams(location.search);
+    if (q.get('save') !== '1' || (!isRoadmap && !isFull)) return;
+    var want = isFull ? 'instructor' : q.get('subject') ? 'subject' : q.get('dept') ? 'dept' : 'roadmap';
+    var card = shell(true);
+    var message = h('h2', 'dl-title', '커리큘럼 이미지를 준비하는 중입니다…');
+    card.appendChild(message);
+    var leave = function(text) {
+      message.textContent = text;
+      var b = h('button', 'dl-btn', '화면으로 가기');
+      b.type = 'button';
+      b.addEventListener('click', close);
+      card.appendChild(b);
+    };
+    var tries = 0;
+    var timer = setInterval(function() {
+      var ctx = context();
+      if (ctx && ctx.kind === 'subject' && want === 'subject' && key(ctx.name) !== key(q.get('subject'))) {
+        // 한 단계에 과목이 묶여 있으면 첫 과목이 열린다 → 주소의 과목 화면으로 넘긴다
+        var at = [].findIndex.call(document.querySelectorAll('#sp-popup .sp-slide'), function(s) {
+          return key(($('.sp-title', s) || {}).textContent) === key(q.get('subject'));
+        });
+        var dot = document.querySelectorAll('#sp-popup .sp-dot')[at];
+        if (dot) { dot.click(); return; }
+      }
+      if (ctx && ctx.kind === want) {
+        clearInterval(timer);
+        setTimeout(function() { show(ctx); }, 700); // 그림·글꼴이 자리 잡을 틈
+      } else if (++tries > 100) { // 30초
+        clearInterval(timer);
+        leave('커리큘럼을 열지 못했습니다.');
+      }
+    }, 300);
+
+    function show(ctx) {
+      toBlob(ctx).then(function(blob) {
+        var name = fileNameOf(ctx);
+        var url = URL.createObjectURL(blob);
+        var img = h('img', 'dl-image');
+        img.alt = titleOf(ctx);
+        img.src = url;
+        var save = h('button', 'dl-btn', '이미지 저장');
+        save.type = 'button';
+        save.addEventListener('click', function() {
+          var shared = null;
+          try { shared = new File([blob], name, { type: 'image/png' }); } catch (e) {}
+          if (shared && navigator.canShare && navigator.canShare({ files: [shared] })) {
+            navigator.share({ files: [shared] }).catch(function() {});
+          } else {
+            saveBlob(blob, name);
+          }
+        });
+        var back = h('button', 'dl-btn sub', '닫기');
+        back.type = 'button';
+        back.addEventListener('click', close);
+        message.textContent = titleOf(ctx);
+        card.appendChild(img);
+        card.appendChild(save);
+        card.appendChild(back);
+        card.appendChild(h('p', 'dl-hint', '버튼이 안 되면 이미지를 길게 눌러 저장하세요.')).style.margin = '16px 0 0';
+      }).catch(function(err) {
+        if (window.console) console.error('[curriculum-download]', err);
+        leave('이미지를 만들지 못했습니다.');
+      });
+    }
+  }
+
+  // 받을 커리큘럼이 없으면 버튼을 끈다. 하단 메뉴가 버튼을 다시 그리기도 해서 매번 찾아 맞춘다.
+  // ponytail: 0.5초마다 확인(화면 상태를 알려 주는 이벤트가 페이지마다 달라서). 느려지면 MutationObserver로.
+  function syncButton() {
+    var ok = !!context();
+    [].forEach.call(document.querySelectorAll('#comsw-footer-menu .comsw-download-item'), function(b) {
+      var label = ok ? '지금 보는 커리큘럼을 이미지로 받기' : '과목이나 학과를 선택하면 커리큘럼을 받을 수 있습니다';
+      if (b.disabled === !ok && b.getAttribute('title') === label) return;
+      b.disabled = !ok;
+      b.setAttribute('title', label);
+      b.setAttribute('aria-label', label);
+    });
+  }
+
+  window.ComswDownload = { open: open, context: context, linkFor: linkFor, titleOf: titleOf, fileNameOf: fileNameOf };
+  injectCSS();
+  syncButton();
+  setInterval(syncButton, 500);
+  autoSave();
+})();

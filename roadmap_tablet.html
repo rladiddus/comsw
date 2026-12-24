@@ -1103,6 +1103,7 @@
     // 과목 커리큘럼 팝업(assets/js/subject-popup.js): 전체수업 시트에서 그 학과·과목의 단계를 찾아 보여 준다
     function openSubjectCurriculum(deptName, engName, labels, index) {
       if (!window.ComswSubjectPopup) return;
+      document.body.dataset.dlDept = deptName; // 커리큘럼 받기(curriculum-download.js)가 학과 이름을 읽는다
       window.ComswSubjectPopup.loading();
       fetchSupabaseRowsForSheet(CURRICULUM_SHEET_NAME)
         .then(function(rows) {
@@ -1146,6 +1147,7 @@
 
     function openCurriculumPopup(deptName, initialEngName) {
       if (!deptName) return;
+      document.body.dataset.dlDept = deptName; // 커리큘럼 받기(curriculum-download.js)가 학과 이름을 읽는다
 
       const popup = document.getElementById('curriculum-popup');
       const title = document.getElementById('curriculum-popup-title');
@@ -1400,7 +1402,7 @@
     }
   </script>
 <script src="./assets/js/subject-popup.js?v=11"></script>
-<script src="./assets/js/footer-menu-tablet.js?v=menu-order-2"></script>
+<script src="./assets/js/footer-menu-tablet.js?v=download-1"></script>
 </body>
 </html>
 

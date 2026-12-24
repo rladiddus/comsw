@@ -539,7 +539,11 @@
         });
         var back = h('button', 'dl-btn sub', '닫기');
         back.type = 'button';
-        back.addEventListener('click', close);
+        // 저장하러 들어온 화면이라 닫으면 홈페이지를 보여 주지 않는다: 창을 닫아 보고, 안 닫히면(브라우저가 막음) 빈 화면으로
+        back.addEventListener('click', function() {
+          window.close();
+          setTimeout(function() { location.replace('about:blank'); }, 150);
+        });
         message.textContent = titleOf(ctx);
         picture(files[0], card);
         var stepsBox = h('div');

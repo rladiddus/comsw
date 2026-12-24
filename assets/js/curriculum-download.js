@@ -8,7 +8,7 @@
  *   - 로드맵 첫 화면                          → 로드맵 전체 한 장
  *   - 그 밖(커리큘럼이 없는 화면)              → 버튼 비활성화
  * 팝업: '(과목·학과) 커리큘럼' 제목 + QR + [이미지 다운로드].
- * QR에는 같은 화면을 여는 주소(…&save=1)를 담는다. 휴대폰이 그 주소를 열면 같은 이미지를 직접 만들어 보여 준다(길게 눌러 저장)
+ * QR에는 같은 화면을 여는 주소(…&save=1)를 담는다. 휴대폰이 그 주소를 열면 같은 이미지를 직접 만들어 저장 화면을 보여 준다
  * (서버에 올리는 것 없음). 이미지는 화면 크기와 상관없이 1920×1080 기준으로 그린다 → PC·휴대폰 결과가 같다.
  */
 (function() {
@@ -206,7 +206,7 @@
       + '#comsw-dl.full{background:#f6f6f6;align-items:flex-start;overflow:auto}'
       + '#comsw-dl .dl-card{position:relative;width:340px;max-width:100%;padding:40px 32px 32px;box-sizing:border-box;background:#fff;border-radius:32px;'
       + 'text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.3)}'
-      + '#comsw-dl.full .dl-card{width:100%;max-width:900px;margin:0 auto;border-radius:20px;padding:28px 16px 24px;box-shadow:none}'
+      + '#comsw-dl.full .dl-card{width:100%;max-width:900px;margin:auto;border-radius:20px;padding:28px 16px 24px;box-shadow:none}'
       + '#comsw-dl .dl-title{font-size:24px;font-weight:700;line-height:1.35;word-break:keep-all;margin:0 0 24px}'
       + '#comsw-dl .dl-qr{width:160px;height:160px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#999}'
       + '#comsw-dl .dl-qr img{width:100%;height:100%;image-rendering:pixelated}'
@@ -214,6 +214,7 @@
       + '#comsw-dl .dl-btn{display:inline-block;min-width:200px;padding:12px 28px;border:0;border-radius:999px;background:#ff512f;color:#fff;'
       + 'font:inherit;font-size:20px;font-weight:600;cursor:pointer}'
       + '#comsw-dl .dl-btn:disabled{opacity:.6;cursor:default}'
+      + '#comsw-dl .dl-btn.sub{background:#fff;color:#111;box-shadow:inset 0 0 0 1px #ccc;margin-left:8px;min-width:0}'
       + '#comsw-dl .dl-status{min-height:20px;margin:14px 0 0;font-size:14px;color:#c0392b}'
       + '#comsw-dl .dl-close{position:absolute;right:16px;top:14px;width:34px;height:34px;border:0;border-radius:50%;background:#2a2a2a;color:#fff;'
       + 'font-size:18px;line-height:1;cursor:pointer}'
@@ -295,6 +296,12 @@
     var q = new URLSearchParams(location.search);
     if (q.get('save') !== '1' || (!isRoadmap && !isFull)) return;
     var want = isFull ? 'instructor' : q.get('subject') ? 'subject' : q.get('dept') ? 'dept' : 'roadmap';
+    // 이미지 만드는 도구를 화면 자료와 함께 미리 받아 둔다(나중에 받으면 그만큼 늦어진다)
+    var pre = document.createElement('link');
+    pre.rel = 'preload';
+    pre.as = 'script';
+    pre.href = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+    document.head.appendChild(pre);
     var card = shell(true);
     var message = h('h2', 'dl-title', '커리큘럼 이미지를 준비하는 중입니다…');
     card.appendChild(message);
@@ -318,12 +325,12 @@
       }
       if (ctx && ctx.kind === want) {
         clearInterval(timer);
-        setTimeout(function() { show(ctx); }, 700); // 그림·글꼴이 자리 잡을 틈
-      } else if (++tries > 100) { // 30초
+        setTimeout(function() { show(ctx); }, 200); // 그림·글꼴이 자리 잡을 틈
+      } else if (++tries > 300) { // 30초
         clearInterval(timer);
         leave('커리큘럼을 열지 못했습니다.');
       }
-    }, 300);
+    }, 100);
 
     function show(ctx) {
       toBlob(ctx).then(function(blob) {
@@ -331,9 +338,26 @@
         var img = h('img', 'dl-image');
         img.alt = titleOf(ctx);
         img.src = url;
+        var name = fileNameOf(ctx);
+        var save = h('button', 'dl-btn', '이미지 저장');
+        save.type = 'button';
+        save.addEventListener('click', function() {
+          var shared = null;
+          try { shared = new File([blob], name, { type: 'image/png' }); } catch (e) {}
+          if (shared && navigator.canShare && navigator.canShare({ files: [shared] })) {
+            navigator.share({ files: [shared] }).catch(function() {});
+          } else {
+            saveBlob(blob, name);
+          }
+        });
+        var back = h('button', 'dl-btn sub', '닫기');
+        back.type = 'button';
+        back.addEventListener('click', close);
         message.textContent = titleOf(ctx);
         card.appendChild(img);
-        card.appendChild(h('p', 'dl-hint', '이미지를 길게 눌러 저장하세요.')).style.margin = '0';
+        card.appendChild(save);
+        card.appendChild(back);
+        card.appendChild(h('p', 'dl-hint', '버튼이 안 되면 이미지를 길게 눌러 저장하세요.')).style.margin = '16px 0 0';
       }).catch(function(err) {
         if (window.console) console.error('[curriculum-download]', err);
         leave('이미지를 만들지 못했습니다.');

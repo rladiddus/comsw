@@ -1078,7 +1078,7 @@
   function start() {
     injectCSS();
     const download = document.createElement('script'); // 커리큘럼 받기 팝업·QR(2026-12-24)
-    download.src = './assets/js/curriculum-download.js?v=6';
+    download.src = './assets/js/curriculum-download.js?v=7';
     document.head.appendChild(download);
     showIfPageOff();
     const container = injectContainer();

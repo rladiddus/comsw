@@ -81,7 +81,11 @@
     var F = window.ComswFooter;
     if (ctx.kind === 'roadmap') {
       // 화면 크기와 상관없이 원래 크기(가로 1920)로 그린다 → PC·휴대폰 결과가 같다
-      var tall = F.pageSetup().naturalHeight;
+      // 높이는 내용 기준. 행 상자 높이가 화면 높이에 맞춰져 있어(좁은 화면일수록 길다) 잠깐 0으로 두고 내용 높이를 잰다
+      var rows = $('#dept-rows'), keep = rows.style.height;
+      rows.style.height = '0px';
+      var tall = Math.max(1080, rows.offsetTop + rows.scrollHeight);
+      rows.style.height = keep;
       return {
         kind: 'roadmap', target: $('#canvas'), width: 1920, height: tall, naturalHeight: tall,
         scale: 1.5, windowWidth: 1920, windowHeight: tall, background: '#ffffff',

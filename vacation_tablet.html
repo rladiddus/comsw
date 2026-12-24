@@ -778,6 +778,12 @@
           if (name) openCurriculumPopup(name);
         });
       });
+      // 커리큘럼 이미지 받기 QR(…?subject=과목&save=1)로 들어오면 과목 팝업을 연다(2026-12-24).
+      // 팝업에는 모든 과목 화면이 들어 있어, 받기 쪽(curriculum-download.js)이 그 과목 화면으로 넘긴다.
+      if (pills[0] && !bindPillEvents.linked && new URLSearchParams(location.search).get('subject')) {
+        bindPillEvents.linked = true;
+        openCurriculumPopup(pills[0].getAttribute('data-name'));
+      }
       // 알약 영역 밖으로 마우스 나가면 active 해제
       const wrapper = document.querySelector('.vacation-pills-wrapper');
       if (wrapper) {
@@ -1361,7 +1367,7 @@
     document.getElementById('popup-next-btn').addEventListener('click', nextVariant);
   </script>
 <script src="./assets/js/subject-popup.js?v=11"></script>
-<script src="./assets/js/footer-menu-tablet.js?v=download-12"></script>
+<script src="./assets/js/footer-menu-tablet.js?v=download-13"></script>
 </body>
 </html>
 

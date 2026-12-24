@@ -6,6 +6,7 @@
  *   - 로드맵에서 학과를 누른 상태             → 그 학과 커리큘럼 표 전체(스크롤 아래까지 한 장)
  *   - 로드맵에서 과목을 누른 상태             → 그 과목 공통 커리큘럼 한 화면
  *   - 로드맵 첫 화면                          → 로드맵 전체 한 장
+ *   - 방학 특강에서 과목을 누른 상태         → 그 과목 커리큘럼 한 화면
  *   - 그 밖(커리큘럼이 없는 화면)              → 버튼 비활성화
  * 팝업: '(과목·학과) 커리큘럼' 제목 + QR + [이미지 다운로드].
  * QR에는 같은 화면을 여는 주소(…&save=1)를 담는다. 휴대폰이 그 주소를 열면 같은 이미지를 직접 만들어 저장 화면을 보여 준다
@@ -19,6 +20,7 @@
   var file = (location.pathname || '').replace(/\/+$/, '').split('/').pop() || '';
   var isRoadmap = /^roadmap/i.test(file);
   var isFull = /^Curriculum_full/i.test(file);
+  var isVacation = /^vacation/i.test(file);
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function T(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
@@ -49,6 +51,10 @@
       var loading = $('#loading-overlay');
       if (!$('#dept-rows .dept-row') || (loading && /\b(active|lock)\b/.test(loading.className))) return null;
       return { kind: 'roadmap', name: '로드맵', fileName: '로드맵', query: {} };
+    }
+    if (isVacation && $('#sp-popup.visible')) { // 방학 특강: 과목을 연 상태(로드맵 과목 화면과 같은 팝업)
+      var vac = T(($('#sp-popup .sp-slide.active .sp-title') || {}).textContent);
+      return vac ? { kind: 'subject', name: vac, fileName: vac, query: { subject: vac } } : null;
     }
     return null;
   }
@@ -480,7 +486,7 @@
   // 휴대폰: QR 주소(…&save=1)로 들어오면 그 화면이 열리기를 기다렸다가 이미지를 만들어 저장 화면을 보여 준다
   function autoSave() {
     var q = new URLSearchParams(location.search);
-    if (q.get('save') !== '1' || (!isRoadmap && !isFull)) return;
+    if (q.get('save') !== '1' || (!isRoadmap && !isFull && !isVacation)) return;
     var want = isFull ? 'instructor' : q.get('subject') ? 'subject' : q.get('dept') ? 'dept' : 'roadmap';
     // 이미지 만드는 도구를 화면 자료와 함께 미리 받아 둔다(나중에 받으면 그만큼 늦어진다)
     var pre = document.createElement('link');

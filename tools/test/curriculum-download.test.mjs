@@ -33,7 +33,7 @@ test("강사 소개·프로필만 연 상태, '준비 중입니다', 다른 페�
     ["https://x.test/Curriculum_full.html?view=instructors", ""],
     ["https://x.test/Curriculum_full.html?view=instructors", BOX(`<div class="curriculum-box-empty">준비 중입니다.</div>`)],
     ["https://x.test/Curriculum_full.html", `<div id="instructor-curriculum-lightbox"><div>${CARD}</div></div>`], // 닫힌 상자
-    ["https://x.test/vacation.html", `<div id="sp-popup" class="visible"><div class="sp-slide active"><span class="sp-title">파이썬</span></div></div>`],
+    ["https://x.test/vacation.html", `<div id="sp-popup"><div class="sp-slide active"><span class="sp-title">파이썬</span></div></div>`], // 과목을 열지 않음
     ["https://x.test/seminar.html", ""],
   ]) {
     const { D, button } = page(url, body);
@@ -116,4 +116,17 @@ test("단계별 이미지 재료: 화면의 단계(그림·제목·설명)를 �
   w.ComswFooter = {};
   D.open();
   assert.equal(w.document.querySelector("#comsw-dl .dl-check"), null);
+});
+
+test("방학 특강: 과목을 연 상태면 그 과목 커리큘럼(주소는 PC 페이지 + subject + save=1)", () => {
+  const { D, button } = page("https://x.test/comsw/vacation_tablet.html", `<div id="sp-popup" class="visible"><div class="sp-slide active"><span class="sp-title">파이썬</span></div></div>`);
+  const ctx = D.context();
+  assert.deepEqual([ctx.kind, D.titleOf(ctx), D.fileNameOf(ctx)], ["subject", "파이썬 커리큘럼", "파이썬-커리큘럼.png"]);
+  const link = new URL(D.linkFor(ctx));
+  assert.equal(link.pathname, "/comsw/vacation.html");
+  assert.deepEqual(Object.fromEntries(link.searchParams), { subject: "파이썬", save: "1" });
+  assert.equal(button.disabled, false);
+  for (const f of ["vacation.html", "vacation_tablet.html"]) {
+    assert.ok(readFileSync(new URL(`../../${f}`, import.meta.url), "utf8").includes("bindPillEvents.linked"), f + ": QR 주소로 과목 팝업 열기");
+  }
 });

@@ -68,6 +68,11 @@
     if (ctx.kind === 'roadmap') {
       var page = F.pageSetup();
       page.scale = Math.max(page.scale, Math.min(5, 1920 / page.width)); // 좁은 화면(휴대폰)에서도 가로 1920쯤으로
+      page.onclone = function(doc) { // 하단 메뉴는 이미지에서 뺀다
+        var hide = doc.createElement('style');
+        hide.textContent = '#comsw-footer-menu,#comsw-footer-popup{display:none!important}';
+        doc.head.appendChild(hide);
+      };
       return page;
     }
     var el = ctx.kind === 'instructor' ? $('#instructor-curriculum-box-content')
